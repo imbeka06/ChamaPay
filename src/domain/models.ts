@@ -51,6 +51,10 @@ export interface Contribution {
   recordedBy?: string;
   /** Provider/backend reference (never fabricated client-side). */
   reference?: string;
+  /** M-Pesa STK push id — used to reconcile the webhook. */
+  checkoutRequestId?: string;
+  /** M-Pesa receipt number, set only after provider verification. */
+  mpesaReceipt?: string;
   /** ISO-8601 server timestamp. */
   createdAt: string;
 }

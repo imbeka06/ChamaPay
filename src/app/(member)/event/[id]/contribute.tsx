@@ -52,7 +52,6 @@ export default function ContributeScreen() {
         contributorName: name.trim(),
         phone: normalizeKenyanPhone(phone) as string,
         amountKes: Math.round(Number(amount)),
-        method: 'mpesa',
       });
       router.back();
     } catch {
