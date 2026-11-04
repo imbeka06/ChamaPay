@@ -1,16 +1,22 @@
 {
   "name": "chamapay",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "expo-router/entry",
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.21.0",
     "@react-navigation/native": "^7.5.1",
     "expo": "~58.0.23",
     "expo-clipboard": "~58.0.4",
+    "expo-constants": "~58.0.15",
     "expo-file-system": "~58.0.13",
     "expo-haptics": "~58.0.7",
+    "expo-linking": "~58.0.16",
+    "expo-local-authentication": "~58.0.2",
+    "expo-router": "~58.0.30",
+    "expo-secure-store": "~58.0.2",
     "expo-sharing": "~58.0.22",
     "expo-status-bar": "~58.0.4",
+    "expo-system-ui": "~58.0.7",
     "lucide-react-native": "^1.67.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
@@ -18,11 +24,22 @@
     "react-native-screens": "^4.30.1",
     "react-native-svg": "^15.16.0"
   },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "^58.0.4",
+    "typescript": "~6.0.3"
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "overrides": {
+    "react-dom": "19.3.0"
   },
   "private": true
 }
