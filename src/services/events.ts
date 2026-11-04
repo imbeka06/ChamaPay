@@ -87,3 +87,84 @@ export async function recordContribution(
   contributions.unshift(contribution);
   return contribution;
 }
+
+export interface CreateEventInput {
+  title: string;
+  description?: string;
+  organizerName?: string;
+  /** Whole KES; 0 / undefined = no target. */
+  targetKes?: number;
+  /** ISO-8601 deadline, optional. */
+  deadline?: string;
+}
+
+function generateInviteCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i += 1) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `CP-${code}`;
+}
+
+export async function createEvent(input: CreateEventInput): Promise<Event> {
+  await simulateNetwork();
+  const event: Event = {
+    id: `evt_${Date.now()}`,
+    title: input.title.trim(),
+    description: input.description?.trim() || undefined,
+    organizerName: input.organizerName?.trim() || undefined,
+    targetKes: input.targetKes && input.targetKes > 0 ? input.targetKes : undefined,
+    deadline: input.deadline || undefined,
+    isOpen: true,
+    inviteCode: generateInviteCode(),
+    createdAt: new Date().toISOString(),
+  };
+  events.unshift(event);
+  return event;
+}
+
+export async function setEventOpen(id: string, isOpen: boolean): Promise<Event | null> {
+  await simulateNetwork();
+  const event = events.find((e) => e.id === id);
+  if (!event) return null;
+  event.isOpen = isOpen;
+  return event;
+}
+
+export interface RecordManualContributionInput {
+  eventId: string;
+  contributorName: string;
+  phone?: string;
+  amountKes: number;
+  /** Manual records are cash or bank only — never M-Pesa (which requires provider verification). */
+  method: 'cash' | 'bank';
+  recordedBy: string;
+  reference?: string;
+}
+
+/**
+ * Records a manually collected cash/direct-transfer contribution. Marked
+ * `isManual` and `status: 'success'` (the money was physically received), and
+ * carries the acting admin's id for audit. Distinct from provider-verified M-Pesa.
+ */
+export async function recordManualContribution(
+  input: RecordManualContributionInput,
+): Promise<Contribution> {
+  await simulateNetwork();
+  const contribution: Contribution = {
+    id: `ctb_${Date.now()}`,
+    eventId: input.eventId,
+    contributorName: input.contributorName.trim(),
+    phone: input.phone,
+    amountKes: input.amountKes,
+    method: input.method,
+    status: 'success',
+    isManual: true,
+    recordedBy: input.recordedBy,
+    reference: input.reference?.trim() || undefined,
+    createdAt: new Date().toISOString(),
+  };
+  contributions.unshift(contribution);
+  return contribution;
+}
