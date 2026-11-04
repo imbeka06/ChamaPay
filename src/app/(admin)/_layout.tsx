@@ -1,35 +1,22 @@
-import { Tabs } from 'expo-router/js-tabs';
-import { ListChecks, User } from 'lucide-react-native';
+import { Stack } from 'expo-router';
 
 import { colors } from '@/theme';
 
 export default function AdminLayout() {
   return (
-    <Tabs
+    <Stack
       screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-        },
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.textPrimary,
+        headerTitleStyle: { color: colors.textPrimary },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Events',
-          tabBarIcon: ({ color, size }) => <ListChecks color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
-        }}
-      />
-    </Tabs>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="event/new" options={{ title: 'New event' }} />
+      <Stack.Screen name="event/[id]/index" options={{ title: 'Manage event' }} />
+      <Stack.Screen name="event/[id]/manual" options={{ title: 'Manual contribution' }} />
+    </Stack>
   );
 }
