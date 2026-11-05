@@ -64,8 +64,8 @@ export default function ContributeScreen() {
       <View style={styles.demoBanner}>
         <Info size={16} color={colors.warning} />
         <Text style={styles.demoText}>
-          Demo — M-Pesa isn’t connected yet (Phase 5). Submitting records your
-          contribution as <Text style={styles.demoStrong}>pending</Text>, not paid.
+          M-Pesa payment isn’t live yet. Submitting records your contribution as{' '}
+          <Text style={styles.demoStrong}>pending</Text> until payment is confirmed.
         </Text>
       </View>
 
