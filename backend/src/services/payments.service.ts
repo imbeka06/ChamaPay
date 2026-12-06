@@ -1,127 +1,242 @@
-import { config, isMpesaConfigured } from '../config';
+import { isPaystackConfigured } from '../config';
 import {
-  attachCheckoutRequestId,
-  findContributionByCheckoutRequestId,
+  attachPaymentReference,
+  findContributionByPaymentReference,
+  getContribution,
+  listPaymentsToReconcile,
   setContributionStatus,
+  type StatusUpdate,
 } from './events.service';
-import { initiateStkPush, queryStkPush } from './mpesa/daraja';
+import {
+  initializeMpesaCharge,
+  PaystackNotConfiguredError,
+  verifyTransaction,
+} from './paystack/paystack';
 import type { Contribution } from '../types';
 
-export class MpesaNotConfiguredError extends Error {
+export class PaymentsNotConfiguredError extends Error {
   constructor() {
-    super('M-Pesa is not configured on the server (missing Daraja credentials).');
-    this.name = 'MpesaNotConfiguredError';
+    super('Payments are not configured on the server (missing PAYSTACK_SECRET_KEY).');
+    this.name = 'PaymentsNotConfiguredError';
   }
 }
 
-/**
- * Initiate an STK push for a pending contribution. On success the contribution
- * moves to 'initiated' and is linked to the Daraja CheckoutRequestID.
- */
-export async function initiatePayment(
-  contribution: Contribution,
-): Promise<{ checkoutRequestId?: string; message: string }> {
-  if (!isMpesaConfigured()) throw new MpesaNotConfiguredError();
+export class PaymentError extends Error {
+  status: number;
 
-  const result = await initiateStkPush({
-    phone: contribution.phone ?? '',
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = 'PaymentError';
+    this.status = status;
+  }
+}
+
+/** Paystack requires a unique reference per charge attempt. */
+export function buildPaymentReference(contributionId: string, now = Date.now()): string {
+  const shortId = contributionId.replace(/-/g, '').slice(0, 8).toUpperCase();
+  return `CP-${shortId}-${now.toString(36).toUpperCase()}`;
+}
+
+const FINAL_STATUSES = new Set(['success', 'reversed', 'cancelled']);
+
+export interface InitiateResult {
+  reference: string;
+  status: 'initiated';
+  displayText: string;
+}
+
+/**
+ * Send the M-Pesa STK push for a pending contribution. The contribution moves
+ * to 'initiated' and is linked to the Paystack reference used for reconciliation.
+ */
+export async function initiatePayment(contribution: Contribution): Promise<InitiateResult> {
+  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
+  if (contribution.method !== 'mpesa') {
+    throw new PaymentError('Only M-Pesa contributions can be charged.', 400);
+  }
+  if (FINAL_STATUSES.has(contribution.status)) {
+    throw new PaymentError('This contribution has already been finalised.', 409);
+  }
+  if (!contribution.phone) {
+    throw new PaymentError('This contribution has no phone number to charge.', 400);
+  }
+
+  const reference = buildPaymentReference(contribution.id);
+  const charge = await initializeMpesaCharge({
+    phone: contribution.phone,
     amountKes: contribution.amountKes,
-    accountReference: contribution.eventId.slice(0, 12),
-    callbackUrl: `${config.mpesa.callbackBaseUrl}/api/payments/mpesa/webhook`,
-    transactionDesc: 'ChamaPay contribution',
+    reference,
+    metadata: {
+      contributionId: contribution.id,
+      eventId: contribution.eventId,
+    },
   });
 
-  if (result.CheckoutRequestID) {
-    attachCheckoutRequestId(contribution.id, result.CheckoutRequestID);
-  }
-
+  attachPaymentReference(contribution.id, charge.reference);
   return {
-    checkoutRequestId: result.CheckoutRequestID,
-    message: result.CustomerMessage ?? result.ResponseDescription ?? 'STK push sent',
+    reference: charge.reference,
+    status: 'initiated',
+    displayText:
+      charge.displayText ??
+      'An M-Pesa prompt was sent. Enter your PIN on your phone to approve it.',
   };
 }
 
-interface StkCallbackItem {
-  Name?: string;
-  Value?: string | number;
-}
-
-interface StkCallbackBody {
-  Body?: {
-    stkCallback?: {
-      MerchantRequestID?: string;
-      CheckoutRequestID?: string;
-      ResultCode?: number;
-      ResultDesc?: string;
-      CallbackMetadata?: { Item?: StkCallbackItem[] };
-    };
-  };
-}
-
-export interface WebhookOutcome {
+export interface PaymentOutcome {
   contributionId: string | null;
-  status: 'success' | 'failed' | 'ignored';
+  status: 'success' | 'failed' | 'reversed' | 'ignored';
   receipt?: string;
+  reason?: string;
+}
+
+interface PaystackWebhookData {
+  reference?: string;
+  status?: string;
+  amount?: number;
+  receipt_number?: string | null;
+  gateway_response?: string;
+  failure_reason?: string | null;
+  paid_at?: string | null;
 }
 
 /**
- * Handle the Daraja STK push callback. Idempotent: a contribution already in a
- * terminal state (success/reversed) is not downgraded. Receipt + status come
- * from the provider — never from the client.
+ * Reconcile one Paystack webhook event against our ledger.
+ * Idempotent: confirmed/reversed rows are never downgraded, and an amount
+ * mismatch is refused rather than treated as a successful charge.
  */
-export function handleStkCallback(body: StkCallbackBody): WebhookOutcome {
-  const cb = body.Body?.stkCallback;
-  if (!cb?.CheckoutRequestID) {
-    return { contributionId: null, status: 'ignored' };
-  }
+export function handleWebhookEvent(
+  event: string,
+  data: PaystackWebhookData | undefined,
+): PaymentOutcome {
+  const reference = data?.reference;
+  if (!reference) return { contributionId: null, status: 'ignored' };
 
-  const contribution = findContributionByCheckoutRequestId(cb.CheckoutRequestID);
-  if (!contribution) {
-    return { contributionId: null, status: 'ignored' };
-  }
+  const contribution = findContributionByPaymentReference(reference);
+  if (!contribution) return { contributionId: null, status: 'ignored' };
 
-  // Idempotency: don't touch terminal states.
   if (contribution.status === 'success' || contribution.status === 'reversed') {
     return { contributionId: contribution.id, status: 'ignored' };
   }
 
-  const succeeded = cb.ResultCode === 0;
-  let receipt: string | undefined;
-  if (succeeded && cb.CallbackMetadata?.Item) {
-    const receiptItem = cb.CallbackMetadata.Item.find(
-      (i) => i.Name === 'MpesaReceiptNumber',
-    );
-    if (receiptItem?.Value) receipt = String(receiptItem.Value);
+  if (event === 'refund.processed' || data?.status === 'reversed') {
+    setContributionStatus(contribution.id, 'reversed', {
+      failureReason: 'Payment was reversed by the provider.',
+    });
+    return { contributionId: contribution.id, status: 'reversed' };
   }
+
+  const succeeded = event === 'charge.success' || data?.status === 'success';
+  const failed = event === 'charge.failed' || data?.status === 'failed';
 
   if (succeeded) {
-    setContributionStatus(contribution.id, 'success', receipt);
-    return { contributionId: contribution.id, status: 'success', receipt };
+    if (
+      typeof data?.amount === 'number' &&
+      Math.round(data.amount) !== contribution.amountKes * 100
+    ) {
+      setContributionStatus(contribution.id, 'failed', {
+        failureReason: 'Amount paid did not match the contribution amount.',
+      });
+      return {
+        contributionId: contribution.id,
+        status: 'failed',
+        reason: 'amount mismatch',
+      };
+    }
+
+    const receipt = data?.receipt_number ?? reference;
+    setContributionStatus(contribution.id, 'success', {
+      mpesaReceipt: receipt ?? undefined,
+      paidAt: data?.paid_at ?? new Date().toISOString(),
+      failureReason: '',
+    });
+    return { contributionId: contribution.id, status: 'success', receipt: receipt ?? undefined };
   }
 
-  setContributionStatus(contribution.id, 'failed');
-  return { contributionId: contribution.id, status: 'failed' };
+  if (failed) {
+    const reason =
+      data?.failure_reason ?? data?.gateway_response ?? 'Payment was not completed.';
+    setContributionStatus(contribution.id, 'failed', { failureReason: reason });
+    return { contributionId: contribution.id, status: 'failed', reason };
+  }
+
+  return { contributionId: contribution.id, status: 'ignored' };
 }
 
-/** Re-query Daraja for the authoritative status of an STK push (server-initiated). */
-export async function verifyPayment(checkoutRequestId: string): Promise<{
-  status: 'success' | 'failed' | 'pending';
+export interface VerifyResult {
+  status: 'success' | 'failed' | 'reversed' | 'pending';
   receipt?: string;
-}> {
-  if (!isMpesaConfigured()) throw new MpesaNotConfiguredError();
-  const result = await queryStkPush(checkoutRequestId);
-
-  const contribution = findContributionByCheckoutRequestId(checkoutRequestId);
-  if (!contribution) return { status: 'pending' };
-
-  const resultCode = Number(result.ResultCode ?? result.ResponseCode ?? -1);
-  if (result.ResultCode !== undefined && resultCode !== 0) {
-    setContributionStatus(contribution.id, 'failed');
-    return { status: 'failed' };
-  }
-  if (resultCode === 0) {
-    setContributionStatus(contribution.id, 'success', contribution.mpesaReceipt);
-    return { status: 'success', receipt: contribution.mpesaReceipt };
-  }
-  return { status: 'pending' };
+  failureReason?: string;
+  contribution: Contribution;
 }
+
+/** Authoritative re-query when the webhook is late or missing. */
+export async function verifyPayment(contribution: Contribution): Promise<VerifyResult> {
+  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
+  if (!contribution.paymentReference) {
+    throw new PaymentError('No payment has been initiated for this contribution yet.', 409);
+  }
+
+  const verification = await verifyTransaction(contribution.paymentReference);
+  const update: StatusUpdate = {};
+
+  if (verification.status === 'success') {
+    update.mpesaReceipt = verification.receipt;
+    update.paidAt = verification.paidAt ?? new Date().toISOString();
+    update.failureReason = '';
+    setContributionStatus(contribution.id, 'success', update);
+  } else if (verification.status === 'failed') {
+    update.failureReason = verification.failureReason;
+    setContributionStatus(contribution.id, 'failed', update);
+  } else if (verification.status === 'reversed') {
+    update.failureReason = 'Payment was reversed by the provider.';
+    setContributionStatus(contribution.id, 'reversed', update);
+  }
+
+  const updated = getContribution(contribution.id) ?? contribution;
+  return {
+    status: verification.status,
+    receipt: updated.mpesaReceipt,
+    failureReason: updated.failureReason,
+    contribution: updated,
+  };
+}
+
+export interface ReconcileSummary {
+  checked: number;
+  confirmed: number;
+  failed: number;
+  stillPending: number;
+  errors: string[];
+}
+
+/** Admin sweep: re-query Paystack for every unsettled M-Pesa contribution. */
+export async function reconcileEvent(eventId: string): Promise<ReconcileSummary> {
+  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
+
+  const pending = listPaymentsToReconcile(eventId);
+  const summary: ReconcileSummary = {
+    checked: 0,
+    confirmed: 0,
+    failed: 0,
+    stillPending: 0,
+    errors: [],
+  };
+
+  for (const contribution of pending) {
+    summary.checked += 1;
+    try {
+      const result = await verifyPayment(contribution);
+      if (result.status === 'success') summary.confirmed += 1;
+      else if (result.status === 'failed' || result.status === 'reversed') summary.failed += 1;
+      else summary.stillPending += 1;
+    } catch (error) {
+      summary.errors.push(
+        error instanceof Error ? error.message : 'Unknown verification error.',
+      );
+    }
+  }
+
+  return summary;
+}
+
+export { PaystackNotConfiguredError };
