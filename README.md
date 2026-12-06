@@ -83,7 +83,10 @@ npm test              # jest (domain + utils unit tests)
 npx expo-doctor       # dependency/config health
 ```
 
-Backend: `cd backend && npm test`, `npm run typecheck`, `npm run build`.
+Backend: `cd backend && npm test`, `npm run test:e2e`, `npm run typecheck`,
+`npm run build`. `test:e2e` starts a mocked Paystack provider and the real API
+against a throwaway database, so the whole payment lifecycle can be verified
+without credentials.
 
 ## Enabling real M-Pesa payments
 
@@ -131,7 +134,8 @@ Without a key the app still runs end to end: contributions are recorded as
 - No M-Pesa PIN is ever collected or stored; the official flow handles PIN entry.
 - Passwords are scrypt-hashed server-side; JWTs carry `sub` + `role` claims.
 - Admin actions are enforced server-side (`requireRole('admin')`), not just hidden.
-- Members only see events and contributions they joined.
+- Members only see events and contributions they joined, with contributor
+  phones masked in the ledger; admin views keep the full number.
 - A payment is never marked successful by the client — only the server, after
   provider verification (webhook or re-query).
 - Provider secret keys live only in the backend `.env`, never in the mobile bundle.
