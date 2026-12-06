@@ -1,10 +1,10 @@
 /**
- * Event / contribution data access — backed by the ChamaPay API (Phase 5).
+ * Event / contribution data access — backed by the ChamaPay API.
  * No fixtures. Screens never fetch directly; they use these functions.
  */
 import { summarizeEvent, type EventSummary } from '@/domain/calculations';
 import type { Contribution, Event } from '@/domain/models';
-import { api } from './api';
+import { api, apiOrNull } from './api';
 
 export interface EventOverview {
   event: Event;
@@ -29,8 +29,11 @@ export async function listEventOverviews(): Promise<EventOverview[]> {
 }
 
 export async function getEventOverview(id: string): Promise<EventOverview | null> {
-  const event = await api<Event>(`/events/${id}`);
-  const contributions = await api<Contribution[]>(`/events/${id}/contributions`);
+  const event = await apiOrNull<Event>(`/events/${id}`);
+  if (!event) return null;
+
+  const contributions =
+    (await apiOrNull<Contribution[]>(`/events/${id}/contributions`)) ?? [];
   return {
     event,
     contributions,
@@ -39,11 +42,26 @@ export async function getEventOverview(id: string): Promise<EventOverview | null
 }
 
 export async function getEvent(id: string): Promise<Event | null> {
-  return api<Event>(`/events/${id}`);
+  return apiOrNull<Event>(`/events/${id}`);
 }
 
 export async function getContribution(id: string): Promise<Contribution | null> {
-  return api<Contribution>(`/contributions/${id}`);
+  return apiOrNull<Contribution>(`/contributions/${id}`);
+}
+
+export interface JoinEventResult {
+  event: Event;
+  alreadyJoined: boolean;
+}
+
+/** Redeem an invite code to gain access to an event's ledger. */
+export async function joinEventByInviteCode(
+  inviteCode: string,
+): Promise<JoinEventResult> {
+  return api<JoinEventResult>('/events/join', {
+    method: 'POST',
+    body: { inviteCode },
+  });
 }
 
 export interface RecordContributionInput {
@@ -55,7 +73,7 @@ export interface RecordContributionInput {
   amountKes: number;
 }
 
-/** Records a contribution as PENDING — the server promotes it after M-Pesa verification. */
+/** Records a contribution as PENDING — the server promotes it after verification. */
 export async function recordContribution(
   input: RecordContributionInput,
 ): Promise<Contribution> {
@@ -81,8 +99,28 @@ export async function createEvent(input: CreateEventInput): Promise<Event> {
   return api<Event>('/events', { method: 'POST', body: input });
 }
 
+export interface UpdateEventInput {
+  title?: string;
+  description?: string;
+  organizerName?: string;
+  targetKes?: number;
+  deadline?: string;
+  isOpen?: boolean;
+}
+
+export async function updateEvent(
+  id: string,
+  input: UpdateEventInput,
+): Promise<Event | null> {
+  return apiOrNull<Event>(`/events/${id}`, { method: 'PATCH', body: input });
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  await api<{ ok: true }>(`/events/${id}`, { method: 'DELETE' });
+}
+
 export async function setEventOpen(id: string, isOpen: boolean): Promise<Event | null> {
-  return api<Event>(`/events/${id}`, { method: 'PATCH', body: { isOpen } });
+  return updateEvent(id, { isOpen });
 }
 
 export interface RecordManualContributionInput {
@@ -91,7 +129,6 @@ export interface RecordManualContributionInput {
   phone?: string;
   amountKes: number;
   method: 'cash' | 'bank';
-  recordedBy: string;
   reference?: string;
 }
 
@@ -107,5 +144,16 @@ export async function recordManualContribution(
       method: input.method,
       reference: input.reference,
     },
+  });
+}
+
+/** Admin reversal: keeps the row, removes it from collected totals. */
+export async function voidContribution(
+  id: string,
+  reason?: string,
+): Promise<Contribution | null> {
+  return apiOrNull<Contribution>(`/contributions/${id}/void`, {
+    method: 'POST',
+    body: { reason },
   });
 }
