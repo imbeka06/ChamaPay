@@ -12,3 +12,13 @@ export function normalizeKenyanPhone(raw: string): string | null {
   }
   return /^254[17]\d{8}$/.test(digits) ? digits : null;
 }
+
+/** Minimum viable password policy for self-registration and password changes. */
+export function isValidPassword(password: string): boolean {
+  return typeof password === 'string' && password.length >= 8 && password.length <= 128;
+}
+
+/** Invite codes are case-insensitive and always compared trimmed. */
+export function normalizeInviteCode(raw: string): string {
+  return (raw ?? '').trim().toUpperCase();
+}
