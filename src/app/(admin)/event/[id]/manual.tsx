@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/common/Button';
 import { Screen } from '@/components/common/Screen';
 import { TextField } from '@/components/common/TextField';
-import { useSession } from '@/context/AuthContext';
 import { normalizeKenyanPhone } from '@/domain/validation';
 import { recordManualContribution } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -14,7 +13,6 @@ type Method = 'cash' | 'bank';
 
 export default function ManualContributionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { session } = useSession();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -22,6 +20,7 @@ export default function ManualContributionScreen() {
   const [method, setMethod] = useState<Method>('cash');
   const [reference, setReference] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const validate = () => {
@@ -30,16 +29,22 @@ export default function ManualContributionScreen() {
     if (phone.trim() !== '' && !normalizeKenyanPhone(phone)) {
       next.phone = 'Enter a valid Kenyan number (e.g. 0723 456 789).';
     }
-    const n = Number(amount);
+    const value = Number(amount);
     if (amount.trim() === '') next.amount = 'Enter an amount.';
-    else if (!Number.isFinite(n) || n <= 0) next.amount = 'Enter a valid positive amount.';
-    else if (!Number.isInteger(n)) next.amount = 'Enter whole shillings (no decimals).';
+    else if (!Number.isFinite(value) || value <= 0) {
+      next.amount = 'Enter a valid positive amount.';
+    } else if (!Number.isInteger(value)) {
+      next.amount = 'Enter whole shillings (no decimals).';
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
   const handleSubmit = async () => {
-    if (submitting || !validate()) return;
+    if (submitting) return;
+    setFormError(null);
+    if (!validate()) return;
+
     setSubmitting(true);
     try {
       await recordManualContribution({
@@ -48,11 +53,13 @@ export default function ManualContributionScreen() {
         phone: phone.trim() === '' ? undefined : (normalizeKenyanPhone(phone) ?? undefined),
         amountKes: Math.round(Number(amount)),
         method,
-        recordedBy: session?.user.name ?? 'admin',
         reference: reference.trim() || undefined,
       });
       router.back();
-    } catch {
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Could not record this contribution.',
+      );
       setSubmitting(false);
     }
   };
@@ -69,9 +76,9 @@ export default function ManualContributionScreen() {
         <TextField
           label="Contributor name"
           value={name}
-          onChangeText={(v) => {
-            setName(v);
-            setErrors((e) => ({ ...e, name: '' }));
+          onChangeText={(value) => {
+            setName(value);
+            setErrors((current) => ({ ...current, name: '' }));
           }}
           error={errors.name}
           placeholder="e.g. Amina Yusuf"
@@ -80,9 +87,9 @@ export default function ManualContributionScreen() {
         <TextField
           label="Phone number"
           value={phone}
-          onChangeText={(v) => {
-            setPhone(v);
-            setErrors((e) => ({ ...e, phone: '' }));
+          onChangeText={(value) => {
+            setPhone(value);
+            setErrors((current) => ({ ...current, phone: '' }));
           }}
           error={errors.phone}
           keyboardType="phone-pad"
@@ -92,9 +99,9 @@ export default function ManualContributionScreen() {
         <TextField
           label="Amount (KES)"
           value={amount}
-          onChangeText={(v) => {
-            setAmount(v);
-            setErrors((e) => ({ ...e, amount: '' }));
+          onChangeText={(value) => {
+            setAmount(value);
+            setErrors((current) => ({ ...current, amount: '' }));
           }}
           error={errors.amount}
           keyboardType="number-pad"
@@ -124,6 +131,12 @@ export default function ManualContributionScreen() {
           placeholder="Optional, e.g. receipt / slip number"
           autoCapitalize="none"
         />
+
+        {formError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{formError}</Text>
+          </View>
+        ) : null}
 
         <Button label="Record contribution" onPress={handleSubmit} loading={submitting} />
       </View>
@@ -174,4 +187,12 @@ const styles = StyleSheet.create({
   methodButtonActive: { borderColor: colors.primary, backgroundColor: colors.surface },
   methodButtonText: { ...typography.bodyMedium, color: colors.textSecondary },
   methodButtonTextActive: { color: colors.primary },
+  errorBox: {
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  errorText: { ...typography.caption, color: colors.danger },
 });
