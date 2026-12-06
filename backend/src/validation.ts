@@ -22,3 +22,14 @@ export function isValidPassword(password: string): boolean {
 export function normalizeInviteCode(raw: string): string {
   return (raw ?? '').trim().toUpperCase();
 }
+
+/**
+ * Mask a normalised phone for member-facing views (keep the last 3 digits).
+ * Idempotent, so a value that was already masked stays readable.
+ */
+export function maskPhone(phone: string | undefined): string {
+  if (!phone) return '';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 7) return '••••';
+  return `${digits.slice(0, 4)}••••${digits.slice(-3)}`;
+}
