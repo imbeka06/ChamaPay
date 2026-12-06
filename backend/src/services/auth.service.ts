@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
 import { config } from '../config';
-import type { User } from '../types';
+import { getDb, persist } from '../db/store';
+import type { Role, PublicUser, User } from '../types';
 
 /** Hash a password with a random salt using scrypt (no external dependency). */
 export function hashPassword(password: string): string {
@@ -40,4 +41,56 @@ export function verifyToken(token: string): TokenPayload | null {
   } catch {
     return null;
   }
+}
+
+export function toPublicUser(user: User): PublicUser {
+  const { passwordHash: _passwordHash, ...rest } = user;
+  return rest;
+}
+
+// --- Users ---
+
+export function getUser(id: string): User | null {
+  return getDb().users.find((u) => u.id === id) ?? null;
+}
+
+export function findUserByPhone(phone: string): User | null {
+  return getDb().users.find((u) => u.phone === phone) ?? null;
+}
+
+export interface CreateUserInput {
+  name: string;
+  phone: string;
+  password: string;
+  role?: Role;
+}
+
+export function createUser(input: CreateUserInput): User {
+  const db = getDb();
+  const user: User = {
+    id: `usr_${crypto.randomUUID()}`,
+    name: input.name.trim(),
+    phone: input.phone,
+    role: input.role ?? 'member',
+    passwordHash: hashPassword(input.password),
+  };
+  db.users.push(user);
+  persist();
+  return user;
+}
+
+export function updateUserName(id: string, name: string): User | null {
+  const user = getUser(id);
+  if (!user) return null;
+  user.name = name.trim();
+  persist();
+  return user;
+}
+
+export function changePassword(id: string, newPassword: string): User | null {
+  const user = getUser(id);
+  if (!user) return null;
+  user.passwordHash = hashPassword(newPassword);
+  persist();
+  return user;
 }
