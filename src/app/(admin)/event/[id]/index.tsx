@@ -1,7 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { Button } from '@/components/common/Button';
 import { ProgressBar } from '@/components/common/ProgressBar';
@@ -9,13 +17,17 @@ import { StatCard } from '@/components/common/StatCard';
 import { StateView } from '@/components/common/StateView';
 import { ContributionListItem } from '@/components/contributions/ContributionListItem';
 import {
+  deleteEvent,
   getEventOverview,
   setEventOpen,
+  voidContribution,
   type EventOverview,
 } from '@/services/events';
+import { reconcileEventPayments } from '@/services/payments';
 import { buildWhatsAppSummary, exportLedgerCsv, shareText } from '@/services/share';
 import { colors, radii, spacing, typography } from '@/theme';
 import { formatKes } from '@/utils/format';
+import { errorMessage } from '@/utils/errors';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'notfound';
 
@@ -25,29 +37,36 @@ export default function ManageEventScreen() {
   const [state, setState] = useState<LoadState>(id ? 'loading' : 'notfound');
   const [copied, setCopied] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [busy, setBusy] = useState<'delete' | 'reconcile' | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!id) return;
-    getEventOverview(id)
-      .then((data) => {
-        if (!data) {
-          setOverview(null);
-          setState('notfound');
-          return;
-        }
-        setOverview(data);
-        setState('ready');
-      })
-      .catch(() => {
-        setState('error');
-      });
+    try {
+      const data = await getEventOverview(id);
+      if (!data) {
+        setOverview(null);
+        setState('notfound');
+        return;
+      }
+      setOverview(data);
+      setState('ready');
+    } catch {
+      setState('error');
+    }
   }, [id]);
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
     }, [load]),
   );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
 
   const copyInvite = async () => {
     const code = overview?.event.inviteCode;
@@ -55,6 +74,18 @@ export default function ManageEventScreen() {
     await Clipboard.setStringAsync(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
+  };
+
+  const toggle = async (eventId: string, isOpen: boolean) => {
+    setToggling(true);
+    try {
+      await setEventOpen(eventId, isOpen);
+      await load();
+    } catch (error) {
+      Alert.alert('Could not update the event', errorMessage(error, 'Try again.'));
+    } finally {
+      setToggling(false);
+    }
   };
 
   const handleToggle = () => {
@@ -69,22 +100,82 @@ export default function ManageEventScreen() {
           {
             text: 'Close event',
             style: 'destructive',
-            onPress: () => toggle(event.id, false),
+            onPress: () => void toggle(event.id, false),
           },
         ],
       );
     } else {
-      toggle(event.id, true);
+      void toggle(event.id, true);
     }
   };
 
-  const toggle = async (eventId: string, isOpen: boolean) => {
-    setToggling(true);
+  const handleDelete = () => {
+    if (!overview || busy) return;
+    const { event } = overview;
+    Alert.alert(
+      'Delete this event?',
+      `“${event.title}” and all of its contributions will be removed. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy('delete');
+            try {
+              await deleteEvent(event.id);
+              router.back();
+            } catch (error) {
+              Alert.alert('Could not delete the event', errorMessage(error, 'Try again.'));
+              setBusy(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleVoid = (contributionId: string, contributorName: string) => {
+    Alert.alert(
+      'Void this contribution?',
+      `${contributorName}’s entry will be marked reversed and excluded from collected totals. The record is kept for audit.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Void',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await voidContribution(contributionId, 'Voided by administrator');
+              await load();
+            } catch (error) {
+              Alert.alert('Could not void the contribution', errorMessage(error, 'Try again.'));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleReconcile = async () => {
+    if (!overview || busy) return;
+    setBusy('reconcile');
     try {
-      await setEventOpen(eventId, isOpen);
-      load();
+      const summary = await reconcileEventPayments(overview.event.id);
+      if (summary.checked === 0) {
+        Alert.alert('Nothing to check', 'There are no unsettled M-Pesa payments.');
+      } else {
+        Alert.alert(
+          'Payment check complete',
+          `${summary.checked} checked · ${summary.confirmed} confirmed · ${summary.failed} failed · ${summary.stillPending} still pending.` +
+            (summary.errors.length ? `\n\nIssues: ${summary.errors.join('; ')}` : ''),
+        );
+      }
+      await load();
+    } catch (error) {
+      Alert.alert('Could not check payments', errorMessage(error, 'Try again.'));
     } finally {
-      setToggling(false);
+      setBusy(null);
     }
   };
 
@@ -112,7 +203,7 @@ export default function ManageEventScreen() {
         {state === 'loading' ? (
           <StateView kind="loading" />
         ) : state === 'error' ? (
-          <StateView kind="error" onRetry={load} />
+          <StateView kind="error" onRetry={() => void load()} />
         ) : (
           <StateView kind="empty" title="Event not found" message="This event may have been removed." />
         )}
@@ -125,11 +216,30 @@ export default function ManageEventScreen() {
   return (
     <FlatList
       data={contributions}
-      keyExtractor={(c) => c.id}
-      renderItem={({ item }) => <ContributionListItem contribution={item} />}
+      keyExtractor={(contribution) => contribution.id}
+      renderItem={({ item }) => (
+        <ContributionListItem
+          contribution={item}
+          action={
+            item.status === 'reversed'
+              ? undefined
+              : {
+                  label: 'Void',
+                  onPress: () => handleVoid(item.id, item.contributorName),
+                }
+          }
+        />
+      )}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       contentContainerStyle={styles.listContent}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+        />
+      }
       ListHeaderComponent={
         <View style={styles.header}>
           <View style={styles.titleRow}>
@@ -182,13 +292,32 @@ export default function ManageEventScreen() {
               }
             />
             <Button
+              label="Edit event"
+              variant="secondary"
+              onPress={() =>
+                router.push({ pathname: '/event/[id]/edit', params: { id: event.id } })
+              }
+            />
+            <Button
               label={event.isOpen ? 'Close event' : 'Open event'}
               variant="secondary"
               onPress={handleToggle}
               loading={toggling}
             />
+            <Button
+              label="Check pending payments"
+              variant="secondary"
+              onPress={handleReconcile}
+              loading={busy === 'reconcile'}
+            />
             <Button label="WhatsApp summary" variant="secondary" onPress={handleWhatsApp} />
             <Button label="Export ledger (CSV)" variant="secondary" onPress={handleExport} />
+            <Button
+              label="Delete event"
+              variant="ghost"
+              onPress={handleDelete}
+              loading={busy === 'delete'}
+            />
           </View>
 
           <Text style={styles.sectionTitle}>Contributions ({contributions.length})</Text>
