@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Fingerprint, Lock, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
@@ -130,6 +131,11 @@ export default function LoginScreen() {
           ) : null}
 
           <Button label="Sign in" onPress={handleSignIn} loading={submitting} />
+          <Button
+            label="New here? Create an account"
+            variant="ghost"
+            onPress={() => router.push('/register')}
+          />
         </View>
       )}
 
