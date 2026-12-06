@@ -4,17 +4,26 @@ function read(name: string, fallback: string): string {
   return process.env[name] ?? fallback;
 }
 
+function readList(name: string, fallback: string): string[] {
+  return read(name, fallback)
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: read('JWT_SECRET', 'dev-secret-change-me'),
 
-  mpesa: {
-    environment: (process.env.MPESA_ENVIRONMENT ?? 'sandbox') as 'sandbox' | 'production',
-    consumerKey: read('MPESA_CONSUMER_KEY', ''),
-    consumerSecret: read('MPESA_CONSUMER_SECRET', ''),
-    passkey: read('MPESA_PASSKEY', ''),
-    shortcode: read('MPESA_SHORTCODE', ''),
-    callbackBaseUrl: read('MPESA_CALLBACK_BASE_URL', ''),
+  /** Comma-separated allowlist. '*' keeps the permissive dev default. */
+  corsOrigins: readList('CORS_ORIGINS', '*'),
+
+  paystack: {
+    secretKey: read('PAYSTACK_SECRET_KEY', ''),
+    /** Override for tests / sandbox proxies. */
+    baseUrl: read('PAYSTACK_BASE_URL', 'https://api.paystack.co'),
+    /** Paystack requires an email; members only have phones. */
+    emailDomain: read('PAYSTACK_EMAIL_DOMAIN', 'chamapay.app'),
   },
 
   seed: {
@@ -27,7 +36,7 @@ export const config = {
   },
 };
 
-export function isMpesaConfigured(): boolean {
-  const { consumerKey, consumerSecret, passkey, shortcode } = config.mpesa;
-  return Boolean(consumerKey && consumerSecret && passkey && shortcode);
+/** Payments are live only when a Paystack secret key is present. */
+export function isPaystackConfigured(): boolean {
+  return Boolean(config.paystack.secretKey);
 }
