@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 import { getDb, persist } from '../db/store';
-import { normalizeInviteCode } from '../validation';
+import { maskPhone, normalizeInviteCode } from '../validation';
 import type {
   Contribution,
   ContributionMethod,
@@ -167,6 +167,19 @@ export function deleteEvent(id: string): boolean {
 }
 
 // --- Contributions ---
+
+/**
+ * Members see masked contributor phones; admins see the raw number for
+ * follow-up. Idempotent so already-masked values stay readable.
+ */
+export function publicContribution(
+  contribution: Contribution,
+  role: string,
+): Contribution {
+  if (role === 'admin') return contribution;
+  if (!contribution.phone) return contribution;
+  return { ...contribution, phone: maskPhone(contribution.phone) };
+}
 
 export function listContributions(eventId: string): Contribution[] {
   return getDb()
