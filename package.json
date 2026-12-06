@@ -47,9 +47,11 @@
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
     },
+    "roots": [
+      "<rootDir>/src"
+    ],
     "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/backend/"
+      "/node_modules/"
     ]
   },
   "overrides": {
