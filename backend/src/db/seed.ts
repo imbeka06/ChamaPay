@@ -1,9 +1,14 @@
 import { config } from '../config';
-import type { Contribution, Event, User } from '../types';
+import type { Contribution, Event, Membership, User } from '../types';
 import { hashPassword } from '../services/auth.service';
 
 /** Seed data created on first run. Dev-only — replace with real onboarding later. */
-export function seedDb(): { users: User[]; events: Event[]; contributions: Contribution[] } {
+export function seedDb(): {
+  users: User[];
+  events: Event[];
+  contributions: Contribution[];
+  memberships: Membership[];
+} {
   const now = new Date().toISOString();
 
   const users: User[] = [
@@ -47,6 +52,11 @@ export function seedDb(): { users: User[]; events: Event[]; contributions: Contr
     },
   ];
 
+  const memberships: Membership[] = [
+    { id: 'mem_seed_1', eventId: 'evt_1', userId: 'usr_member_1', joinedAt: now },
+    { id: 'mem_seed_2', eventId: 'evt_2', userId: 'usr_member_1', joinedAt: now },
+  ];
+
   const contributions: Contribution[] = [
     {
       id: 'ctb_1',
@@ -57,7 +67,10 @@ export function seedDb(): { users: User[]; events: Event[]; contributions: Contr
       method: 'mpesa',
       status: 'success',
       isManual: false,
+      contributorId: 'usr_member_1',
       reference: 'RCT7X2K9PL',
+      mpesaReceipt: 'RCT7X2K9PL',
+      paidAt: now,
       createdAt: now,
     },
     {
@@ -70,9 +83,10 @@ export function seedDb(): { users: User[]; events: Event[]; contributions: Contr
       status: 'success',
       isManual: true,
       recordedBy: 'usr_admin_1',
+      paidAt: now,
       createdAt: now,
     },
   ];
 
-  return { users, events, contributions };
+  return { users, events, contributions, memberships };
 }
