@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -13,9 +12,19 @@ const METHOD_LABEL: Record<ContributionMethod, string> = {
   bank: 'Bank',
 };
 
-export function ContributionListItem({ contribution }: { contribution: Contribution }) {
-  const confirmed = contribution.status === 'success';
+interface ContributionListItemProps {
+  contribution: Contribution;
+  /** When provided, a confirmed contribution opens this (e.g. its receipt). */
+  onPress?: () => void;
+  /** Optional admin action shown under the amount (e.g. Void). */
+  action?: { label: string; onPress: () => void };
+}
 
+export function ContributionListItem({
+  contribution,
+  onPress,
+  action,
+}: ContributionListItemProps) {
   const body = (
     <View style={styles.row}>
       <View style={styles.left}>
@@ -23,14 +32,26 @@ export function ContributionListItem({ contribution }: { contribution: Contribut
           <Text style={styles.name} numberOfLines={1}>
             {contribution.contributorName}
           </Text>
-          {contribution.isManual ? (
-            <Text style={styles.manual}>manual</Text>
-          ) : null}
+          {contribution.isManual ? <Text style={styles.manual}>manual</Text> : null}
         </View>
         <Text style={styles.detail}>
           {METHOD_LABEL[contribution.method]} · {maskPhone(contribution.phone)} ·{' '}
           {formatDate(contribution.createdAt)}
         </Text>
+        {contribution.failureReason ? (
+          <Text style={styles.reason} numberOfLines={2}>
+            {contribution.failureReason}
+          </Text>
+        ) : null}
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={action.onPress}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
+            <Text style={styles.actionLabel}>{action.label}</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.right}>
         <Text style={styles.amount}>{formatKes(contribution.amountKes)}</Text>
@@ -39,17 +60,12 @@ export function ContributionListItem({ contribution }: { contribution: Contribut
     </View>
   );
 
-  // Only provider-confirmed contributions open a receipt (GUIDELINES §4.7).
-  if (!confirmed) {
-    return <View style={styles.item}>{body}</View>;
-  }
+  if (!onPress) return <View style={styles.item}>{body}</View>;
 
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() =>
-        router.push({ pathname: '/receipt/[id]', params: { id: contribution.id } })
-      }
+      onPress={onPress}
       style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
       {body}
@@ -80,6 +96,9 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   detail: { ...typography.caption, color: colors.textSecondary },
+  reason: { ...typography.caption, color: colors.danger },
+  action: { alignSelf: 'flex-start', marginTop: spacing.xs },
+  actionLabel: { ...typography.label, color: colors.danger },
   right: { alignItems: 'flex-end', gap: spacing.xs },
   amount: { ...typography.bodyMedium, color: colors.textPrimary },
 });
