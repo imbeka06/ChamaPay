@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { getDb, persist } from '../db/store';
+import { normalizeInviteCode } from '../validation';
 import type {
   Contribution,
   ContributionMethod,
@@ -54,7 +55,7 @@ export function listEventsForUser(userId: string, role: string): Event[] {
 }
 
 export function findEventByInviteCode(code: string): Event | null {
-  const normalized = code.trim().toUpperCase();
+  const normalized = normalizeInviteCode(code);
   if (!normalized) return null;
   return getDb().events.find((e) => (e.inviteCode ?? '').toUpperCase() === normalized) ?? null;
 }
