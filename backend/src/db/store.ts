@@ -42,6 +42,8 @@ export function getDb(): DbShape {
 }
 
 export function persist(): void {
+  // Unit tests run hermetically in memory.
+  if (process.env.CHAMAPAY_TEST === '1') return;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2), 'utf-8');
 }
