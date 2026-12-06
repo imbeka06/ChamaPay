@@ -14,6 +14,7 @@ import {
   hasDeadlinePassed,
   listContributions,
   listEventsForUser,
+  publicContribution,
   updateEvent,
   type UpdateEventInput,
 } from '../services/events.service';
@@ -175,7 +176,11 @@ router.get('/:id/contributions', (req: AuthedRequest, res) => {
     res.status(403).json({ error: 'You have not joined this event.' });
     return;
   }
-  res.json(listContributions(event.id));
+  res.json(
+    listContributions(event.id).map((contribution) =>
+      publicContribution(contribution, req.userRole ?? 'member'),
+    ),
+  );
 });
 
 // POST /api/events/:id/contributions  (member) — creates a PENDING contribution

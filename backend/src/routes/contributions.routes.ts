@@ -5,6 +5,7 @@ import {
   getContribution,
   getEvent,
   isEventMember,
+  publicContribution,
   voidContribution,
 } from '../services/events.service';
 
@@ -27,7 +28,7 @@ router.get('/:id', (req: AuthedRequest, res) => {
     }
   }
 
-  res.json(contribution);
+  res.json(publicContribution(contribution, req.userRole ?? 'member'));
 });
 
 // POST /api/contributions/:id/void  (admin)  { reason? }
