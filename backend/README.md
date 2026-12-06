@@ -22,7 +22,8 @@ memberships:
 
 > `data/` is a JSON file store so the backend is self-contained for local dev.
 > Swap `src/db/store.ts` for Postgres/Supabase in production without changing
-> the service layer.
+> the service layer. Set `CHAMAPAY_DATA_DIR` to move the file elsewhere (the
+> end-to-end script points it at a temporary directory).
 
 ## Commands
 
@@ -30,6 +31,7 @@ memberships:
 npm run dev        # tsx watch
 npm run typecheck  # tsc --noEmit
 npm test           # node test runner through tsx (no database needed)
+npm run test:e2e   # full API flow against a mocked Paystack (no credentials)
 npm run build      # compiles to dist/
 npm start          # runs the compiled server
 ```
@@ -126,7 +128,8 @@ pending contributions without charging.
 - No M-Pesa PIN is ever collected or stored; the official STK flow handles it.
 - Passwords are scrypt-hashed server-side; JWTs carry `sub` + `role` claims.
 - Admin actions are enforced server-side (`requireRole('admin')`), not just hidden.
-- Members can only read events and contributions they joined.
+- Members can only read events and contributions they joined, and see
+  contributor phone numbers masked; only admins see the full number.
 - Provider secret keys live only in the backend `.env`, never in the mobile bundle.
 - Helmet, a CORS allowlist (`CORS_ORIGINS`) and auth rate limiting are enabled;
   requests are logged without bodies.
