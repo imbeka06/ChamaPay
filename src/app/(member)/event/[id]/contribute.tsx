@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Info } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
@@ -9,7 +9,9 @@ import { TextField } from '@/components/common/TextField';
 import { useSession } from '@/context/AuthContext';
 import { normalizeKenyanPhone } from '@/domain/validation';
 import { recordContribution } from '@/services/events';
+import { getPaymentConfig, initiateMpesaPayment } from '@/services/payments';
 import { colors, radii, spacing, typography } from '@/theme';
+import { errorMessage } from '@/utils/errors';
 
 export default function ContributeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,7 +21,15 @@ export default function ContributeScreen() {
   const [phone, setPhone] = useState('');
   const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<{ name?: string; phone?: string; amount?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [paymentsConfigured, setPaymentsConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    getPaymentConfig()
+      .then((config) => setPaymentsConfigured(config.configured))
+      .catch(() => setPaymentsConfigured(null));
+  }, []);
 
   const validate = () => {
     const next: typeof errors = {};
@@ -29,12 +39,12 @@ export default function ContributeScreen() {
     } else if (!normalizeKenyanPhone(phone)) {
       next.phone = 'Enter a valid Kenyan number (e.g. 0723 456 789).';
     }
-    const n = Number(amount);
+    const value = Number(amount);
     if (amount.trim() === '') {
       next.amount = 'Enter an amount.';
-    } else if (!Number.isFinite(n) || n <= 0) {
+    } else if (!Number.isFinite(value) || value <= 0) {
       next.amount = 'Enter a valid positive amount.';
-    } else if (!Number.isInteger(n)) {
+    } else if (!Number.isInteger(value)) {
       next.amount = 'Enter whole shillings (no decimals).';
     }
     setErrors(next);
@@ -43,44 +53,64 @@ export default function ContributeScreen() {
 
   const handleSubmit = async () => {
     if (submitting) return;
+    setFormError(null);
     if (!validate()) return;
 
     setSubmitting(true);
     try {
-      await recordContribution({
+      const contribution = await recordContribution({
         eventId: id,
         contributorName: name.trim(),
         phone: normalizeKenyanPhone(phone) as string,
         amountKes: Math.round(Number(amount)),
       });
-      router.back();
-    } catch {
+
+      if (paymentsConfigured) {
+        try {
+          await initiateMpesaPayment(contribution.id);
+        } catch (error) {
+          // Keep the pending contribution; the status screen lets the member retry.
+          setFormError(errorMessage(error, 'Could not send the M-Pesa prompt.'));
+        }
+      }
+
+      router.replace({
+        pathname: '/payment/[id]',
+        params: { id: contribution.id },
+      });
+    } catch (error) {
+      setFormError(errorMessage(error, 'Could not record your contribution.'));
       setSubmitting(false);
     }
   };
 
   return (
     <Screen scroll>
-      <View style={styles.demoBanner}>
-        <Info size={16} color={colors.warning} />
-        <Text style={styles.demoText}>
-          M-Pesa payment isn’t live yet. Submitting records your contribution as{' '}
-          <Text style={styles.demoStrong}>pending</Text> until payment is confirmed.
-        </Text>
-      </View>
+      {paymentsConfigured === false ? (
+        <View style={styles.demoBanner}>
+          <Info size={16} color={colors.warning} />
+          <Text style={styles.demoText}>
+            M-Pesa is not switched on for this deployment yet. Submitting records your
+            contribution as{' '}
+            <Text style={styles.demoStrong}>pending</Text> until payments go live.
+          </Text>
+        </View>
+      ) : null}
 
       <Text style={styles.heading}>Make a contribution</Text>
       <Text style={styles.subtitle}>
-        We’ll send an M-Pesa prompt to the number you enter.
+        {paymentsConfigured
+          ? 'We’ll send an M-Pesa prompt to the number you enter.'
+          : 'Record your contribution, then confirm it once payments are enabled.'}
       </Text>
 
       <View style={styles.form}>
         <TextField
           label="Your name"
           value={name}
-          onChangeText={(v) => {
-            setName(v);
-            setErrors((e) => ({ ...e, name: undefined }));
+          onChangeText={(value) => {
+            setName(value);
+            setErrors((current) => ({ ...current, name: undefined }));
           }}
           error={errors.name}
           autoCapitalize="words"
@@ -89,9 +119,9 @@ export default function ContributeScreen() {
         <TextField
           label="Phone number"
           value={phone}
-          onChangeText={(v) => {
-            setPhone(v);
-            setErrors((e) => ({ ...e, phone: undefined }));
+          onChangeText={(value) => {
+            setPhone(value);
+            setErrors((current) => ({ ...current, phone: undefined }));
           }}
           error={errors.phone}
           keyboardType="phone-pad"
@@ -101,14 +131,20 @@ export default function ContributeScreen() {
         <TextField
           label="Amount (KES)"
           value={amount}
-          onChangeText={(v) => {
-            setAmount(v);
-            setErrors((e) => ({ ...e, amount: undefined }));
+          onChangeText={(value) => {
+            setAmount(value);
+            setErrors((current) => ({ ...current, amount: undefined }));
           }}
           error={errors.amount}
           keyboardType="number-pad"
           placeholder="e.g. 5000"
         />
+
+        {formError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{formError}</Text>
+          </View>
+        ) : null}
 
         <Button label="Submit contribution" onPress={handleSubmit} loading={submitting} />
       </View>
@@ -133,4 +169,12 @@ const styles = StyleSheet.create({
   heading: { ...typography.title, color: colors.textPrimary },
   subtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.xl },
   form: { gap: spacing.lg },
+  errorBox: {
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  errorText: { ...typography.caption, color: colors.danger },
 });
