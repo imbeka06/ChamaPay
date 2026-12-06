@@ -16,6 +16,7 @@ export default function AdminLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="event/new" options={{ title: 'New event' }} />
       <Stack.Screen name="event/[id]/index" options={{ title: 'Manage event' }} />
+      <Stack.Screen name="event/[id]/edit" options={{ title: 'Edit event' }} />
       <Stack.Screen name="event/[id]/manual" options={{ title: 'Manual contribution' }} />
     </Stack>
   );
