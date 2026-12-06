@@ -1,12 +1,13 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
 import { ProgressBar } from '@/components/common/ProgressBar';
 import { StatCard } from '@/components/common/StatCard';
 import { StateView } from '@/components/common/StateView';
 import { ContributionListItem } from '@/components/contributions/ContributionListItem';
+import { eventClosedReason } from '@/domain/deadlines';
 import { getEventOverview, type EventOverview } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
 import { formatDate, formatKes } from '@/utils/format';
@@ -17,13 +18,13 @@ export default function EventDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [overview, setOverview] = useState<EventOverview | null>(null);
   const [state, setState] = useState<LoadState>('loading');
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) {
       setState('notfound');
       return;
     }
-    setState('loading');
     try {
       const data = await getEventOverview(id);
       if (!data) {
@@ -40,9 +41,21 @@ export default function EventDetailsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      setState((current) => (current === 'ready' ? current : 'loading'));
+      void load();
     }, [load]),
   );
+
+  const retry = useCallback(() => {
+    setState('loading');
+    void load();
+  }, [load]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
 
   if (state === 'loading' || state === 'error' || state === 'notfound' || !overview) {
     return (
@@ -50,7 +63,7 @@ export default function EventDetailsScreen() {
         {state === 'loading' ? (
           <StateView kind="loading" />
         ) : state === 'error' ? (
-          <StateView kind="error" onRetry={load} />
+          <StateView kind="error" onRetry={retry} />
         ) : (
           <StateView kind="empty" title="Event not found" message="This event may have been removed." />
         )}
@@ -59,27 +72,46 @@ export default function EventDetailsScreen() {
   }
 
   const { event, contributions, summary } = overview;
+  const closedReason = eventClosedReason(event);
+  const accepting = closedReason === null;
 
   return (
     <FlatList
       data={contributions}
-      keyExtractor={(c) => c.id}
-      renderItem={({ item }) => <ContributionListItem contribution={item} />}
+      keyExtractor={(contribution) => contribution.id}
+      renderItem={({ item }) => (
+        <ContributionListItem
+          contribution={item}
+          onPress={
+            item.status === 'success'
+              ? () =>
+                  router.push({ pathname: '/receipt/[id]', params: { id: item.id } })
+              : undefined
+          }
+        />
+      )}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       contentContainerStyle={styles.listContent}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+        />
+      }
       ListHeaderComponent={
         <View style={styles.header}>
           <View style={styles.titleRow}>
             <Text style={styles.title}>{event.title}</Text>
-            <View style={[styles.stateBadge, event.isOpen ? styles.open : styles.closed]}>
+            <View style={[styles.stateBadge, accepting ? styles.open : styles.closed]}>
               <Text
                 style={[
                   styles.stateText,
-                  { color: event.isOpen ? colors.success : colors.textSecondary },
+                  { color: accepting ? colors.success : colors.textSecondary },
                 ]}
               >
-                {event.isOpen ? 'Open' : 'Closed'}
+                {accepting ? 'Open' : 'Closed'}
               </Text>
             </View>
           </View>
@@ -107,7 +139,10 @@ export default function EventDetailsScreen() {
             ) : null}
 
             {event.deadline ? (
-              <Text style={styles.deadline}>Deadline · {formatDate(event.deadline)}</Text>
+              <Text style={styles.deadline}>
+                Deadline · {formatDate(event.deadline)}
+                {closedReason === 'expired' ? ' (passed)' : ''}
+              </Text>
             ) : null}
 
             <View style={styles.statsRow}>
@@ -117,7 +152,7 @@ export default function EventDetailsScreen() {
             </View>
           </View>
 
-          {event.isOpen ? (
+          {accepting ? (
             <Button
               label="Contribute"
               onPress={() =>
@@ -125,7 +160,11 @@ export default function EventDetailsScreen() {
               }
             />
           ) : (
-            <Text style={styles.closedNote}>This event is closed for contributions.</Text>
+            <Text style={styles.closedNote}>
+              {closedReason === 'expired'
+                ? 'This event has passed its deadline.'
+                : 'This event is closed for contributions.'}
+            </Text>
           )}
 
           <Text style={styles.sectionTitle}>
