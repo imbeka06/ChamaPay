@@ -41,3 +41,7 @@ yarn-error.*
 /android
 #guidline docs
 GUIDELINES.md
+
+# backend JSON store (local dev)
+/data/
+backend/data/
