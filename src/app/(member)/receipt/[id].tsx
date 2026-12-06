@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ShieldCheck } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/common/Screen';
@@ -20,36 +20,37 @@ export default function ReceiptScreen() {
   const [event, setEvent] = useState<Event | null>(null);
   const [state, setState] = useState<LoadState>(id ? 'loading' : 'notfound');
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!id) return;
-    getContribution(id)
-      .then(async (contribution) => {
-        if (!contribution) {
-          setState('notfound');
-          return;
-        }
-        if (contribution.status !== 'success') {
-          setContribution(contribution);
-          setState('notconfirmed');
-          return;
-        }
-        const event = await getEvent(contribution.eventId);
-        setContribution(contribution);
-        setEvent(event);
-        setState('ready');
-      })
-      .catch(() => {
-        setState('error');
-      });
+    try {
+      const next = await getContribution(id);
+      if (!next) {
+        setState('notfound');
+        return;
+      }
+      if (next.status !== 'success') {
+        setContribution(next);
+        setState('notconfirmed');
+        return;
+      }
+      const parent = await getEvent(next.eventId);
+      setContribution(next);
+      setEvent(parent);
+      setState('ready');
+    } catch {
+      setState('error');
+    }
   }, [id]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const retry = useCallback(() => {
     setState('loading');
-    load();
+    void load();
   }, [load]);
 
   if (state === 'loading') {
@@ -106,7 +107,13 @@ export default function ReceiptScreen() {
         <Row label="Phone" value={maskPhone(contribution.phone)} />
         <Row label="Event" value={event?.title ?? '—'} />
         <Row label="Method" value={contribution.method === 'mpesa' ? 'M-Pesa' : contribution.method} />
-        <Row label="Date" value={formatDateTime(contribution.createdAt)} />
+        <Row label="Recorded" value={formatDateTime(contribution.createdAt)} />
+        {contribution.paidAt ? (
+          <Row label="Confirmed" value={formatDateTime(contribution.paidAt)} />
+        ) : null}
+        {contribution.mpesaReceipt ? (
+          <Row label="M-Pesa receipt" value={contribution.mpesaReceipt} />
+        ) : null}
         {contribution.reference ? (
           <Row label="Reference" value={contribution.reference} />
         ) : null}
