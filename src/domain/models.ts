@@ -47,14 +47,23 @@ export interface Contribution {
   status: PaymentStatus;
   /** True when an admin recorded it manually (vs provider-confirmed). */
   isManual: boolean;
+  /** Stable contributor identity for member contributions. */
+  contributorId?: string;
   /** Admin who recorded a manual entry (audit metadata). */
   recordedBy?: string;
   /** Provider/backend reference (never fabricated client-side). */
   reference?: string;
-  /** M-Pesa STK push id — used to reconcile the webhook. */
-  checkoutRequestId?: string;
+  /** Paystack reference used to reconcile the webhook. */
+  paymentReference?: string;
   /** M-Pesa receipt number, set only after provider verification. */
   mpesaReceipt?: string;
+  /** Provider reason when a charge fails. */
+  failureReason?: string;
+  /** ISO-8601 provider confirmation timestamp. */
+  paidAt?: string;
+  /** Admin who reversed the entry, and why. */
+  voidedBy?: string;
+  voidReason?: string;
   /** ISO-8601 server timestamp. */
   createdAt: string;
 }
@@ -68,7 +77,7 @@ export interface Event {
   targetKes?: number;
   /** ISO-8601 deadline, optional. */
   deadline?: string;
-  /** Open = contributions accepted. */
+  /** Open = contributions accepted (subject to the deadline). */
   isOpen: boolean;
   /** Invite/join code for group members. */
   inviteCode?: string;
