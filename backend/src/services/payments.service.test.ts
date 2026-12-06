@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { setDbForTests } from '../db/store';
 import {
@@ -8,7 +8,11 @@ import {
   createEvent,
   getContribution,
 } from './events.service';
-import { buildPaymentReference, handleWebhookEvent } from './payments.service';
+import {
+  buildPaymentReference,
+  handleWebhookEvent,
+  verifyPayment,
+} from './payments.service';
 
 function reset(): void {
   setDbForTests({ users: [], events: [], contributions: [], memberships: [] });
@@ -141,6 +145,91 @@ describe('webhook reconciliation', () => {
   });
 
   it('leaves pending events untouched', () => {
+    const { contributionId, reference } = seedPending();
+    const outcome = handleWebhookEvent('charge.pending', { reference, status: 'pending' });
+    assert.equal(outcome.status, 'ignored');
+    assert.equal(getContribution(contributionId)?.status, 'initiated');
+  });
+});
+
+describe('provider verification', () => {
+  const originalFetch = globalThis.fetch;
+
+  function stubVerify(payload: unknown, status = 200): void {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(payload), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+  }
+
+  beforeEach(() => {
+    reset();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('confirms a contribution from a successful verify call', async () => {
+    const { contributionId, reference } = seedPending();
+    stubVerify({
+      status: true,
+      data: {
+        reference,
+        status: 'success',
+        amount: 500000,
+        receipt_number: 'RCT-VERIFY-1',
+        paid_at: '2026-12-06T09:00:00.000Z',
+      },
+    });
+
+    const result = await verifyPayment(getContribution(contributionId)!);
+    assert.equal(result.status, 'success');
+    assert.equal(result.receipt, 'RCT-VERIFY-1');
+    assert.equal(getContribution(contributionId)?.status, 'success');
+  });
+
+  it('records the provider reason on a failed verify call', async () => {
+    const { contributionId, reference } = seedPending();
+    stubVerify({
+      status: true,
+      data: { reference, status: 'failed', gateway_response: 'Insufficient funds' },
+    });
+
+    const result = await verifyPayment(getContribution(contributionId)!);
+    assert.equal(result.status, 'failed');
+    assert.equal(getContribution(contributionId)?.failureReason, 'Insufficient funds');
+  });
+
+  it('keeps the contribution pending while the provider has no outcome', async () => {
+    const { contributionId, reference } = seedPending();
+    stubVerify({ status: true, data: { reference, status: 'ongoing' } });
+
+    const result = await verifyPayment(getContribution(contributionId)!);
+    assert.equal(result.status, 'pending');
+    assert.equal(getContribution(contributionId)?.status, 'initiated');
+  });
+
+  it('surfaces provider errors', async () => {
+    const { contributionId } = seedPending();
+    stubVerify({ status: false, message: 'Transaction not found' }, 404);
+    await assert.rejects(() => verifyPayment(getContribution(contributionId)!));
+  });
+
+  it('refuses verification before a charge was initiated', async () => {
+    const event = createEvent({ title: 'Uncharged' });
+    const contribution = createContribution({
+      eventId: event.id,
+      contributorName: 'Brian',
+      phone: '254712345678',
+      amountKes: 100,
+      method: 'mpesa',
+    });
+    await assert.rejects(() => verifyPayment(contribution), /No payment has been initiated/);
+  });
+
+  it('leaves pending events untouched (duplicate guard)', () => {
     const { contributionId, reference } = seedPending();
     const outcome = handleWebhookEvent('charge.pending', { reference, status: 'pending' });
     assert.equal(outcome.status, 'ignored');
