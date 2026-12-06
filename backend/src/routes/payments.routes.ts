@@ -121,7 +121,11 @@ router.post('/mpesa/verify', authenticate, async (req: AuthedRequest, res) => {
 });
 
 // POST /api/payments/mpesa/reconcile  (admin)  { eventId } -> summary
-router.post('/mpesa/reconcile', requireRole('admin'), async (req: AuthedRequest, res) => {
+router.post(
+  '/mpesa/reconcile',
+  authenticate,
+  requireRole('admin'),
+  async (req: AuthedRequest, res) => {
   const { eventId } = (req.body ?? {}) as { eventId?: unknown };
   if (typeof eventId !== 'string') {
     res.status(400).json({ error: 'eventId is required.' });
@@ -131,9 +135,10 @@ router.post('/mpesa/reconcile', requireRole('admin'), async (req: AuthedRequest,
   try {
     const summary = await reconcileEvent(eventId);
     res.json(summary);
-  } catch (e) {
-    sendPaymentError(res, e);
-  }
-});
+    } catch (e) {
+      sendPaymentError(res, e);
+    }
+  },
+);
 
 export default router;
