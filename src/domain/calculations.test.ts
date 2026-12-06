@@ -58,6 +58,22 @@ describe('counts', () => {
     ];
     expect(uniqueContributorCount(all)).toBe(2);
   });
+
+  it('uniqueContributorCount prefers stable contributor ids', () => {
+    const all = [
+      ctb({ contributorName: 'Alex', contributorId: 'usr_1' }),
+      ctb({ contributorName: 'Alex', contributorId: 'usr_2' }),
+    ];
+    expect(uniqueContributorCount(all)).toBe(2);
+  });
+
+  it('uniqueContributorCount separates same-name contributors by phone', () => {
+    const all = [
+      ctb({ contributorName: 'Alex', phone: '254700000001' }),
+      ctb({ contributorName: 'Alex', phone: '254700000002' }),
+    ];
+    expect(uniqueContributorCount(all)).toBe(2);
+  });
 });
 
 describe('average and highest', () => {

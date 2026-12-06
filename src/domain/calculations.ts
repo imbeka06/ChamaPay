@@ -26,12 +26,16 @@ export function transactionCount(all: Contribution[]): number {
 }
 
 /**
- * Number of unique confirmed contributors.
- * Phase 3 uses contributorName as the uniqueness key (proxy); the Phase 5 backend
- * will provide stable contributor IDs.
+ * Number of unique confirmed contributors. Prefers the backend's stable
+ * contributor id; falls back to name + phone for manual and legacy rows so two
+ * different people with the same name still count separately.
  */
 export function uniqueContributorCount(all: Contribution[]): number {
-  return new Set(eligibleContributions(all).map((c) => c.contributorName)).size;
+  return new Set(
+    eligibleContributions(all).map(
+      (c) => c.contributorId ?? `${c.contributorName}|${c.phone ?? ''}`,
+    ),
+  ).size;
 }
 
 /** Average confirmed contribution (whole KES, rounded); 0 when there are none. */
