@@ -1,22 +1,53 @@
 import cors from 'cors';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
 import type { NextFunction, Request, Response } from 'express';
 
+import { config, isPaystackConfigured } from './config';
+import { requestLogger } from './middleware/request-log';
 import authRoutes from './routes/auth.routes';
 import contributionsRoutes from './routes/contributions.routes';
 import eventsRoutes from './routes/events.routes';
 import paymentsRoutes from './routes/payments.routes';
 
+export interface RawBodyRequest extends Request {
+  rawBody?: Buffer;
+}
+
 export function createApp(): express.Express {
   const app = express();
-  app.use(cors());
-  app.use(express.json());
+
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: config.corsOrigins.includes('*') ? true : config.corsOrigins,
+    }),
+  );
+  app.use(
+    express.json({
+      // Paystack signatures are computed over the raw body.
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = Buffer.from(buf);
+      },
+    }),
+  );
+  app.use(requestLogger);
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, payments: isPaystackConfigured() ? 'configured' : 'unconfigured' });
   });
 
-  app.use('/api/auth', authRoutes);
+  const authLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many attempts. Wait a minute and try again.' },
+  });
+
+  app.use('/api/auth', authLimiter, authRoutes);
   app.use('/api/events', eventsRoutes);
   app.use('/api/contributions', contributionsRoutes);
   app.use('/api/payments', paymentsRoutes);
