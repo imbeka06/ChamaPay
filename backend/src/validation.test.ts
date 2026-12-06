@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { isValidPassword, normalizeInviteCode, normalizeKenyanPhone } from './validation';
+import {
+  isValidPassword,
+  maskPhone,
+  normalizeInviteCode,
+  normalizeKenyanPhone,
+} from './validation';
 
 describe('normalizeKenyanPhone', () => {
   it('accepts local, international and bare forms', () => {
@@ -30,6 +35,21 @@ describe('isValidPassword', () => {
 
   it('rejects absurdly long passwords', () => {
     assert.equal(isValidPassword('a'.repeat(129)), false);
+  });
+});
+
+describe('maskPhone', () => {
+  it('keeps the country code and last three digits', () => {
+    assert.equal(maskPhone('254712345678'), '2547••••678');
+  });
+
+  it('is idempotent', () => {
+    assert.equal(maskPhone('2547••••678'), '2547••••678');
+  });
+
+  it('hides short or missing numbers entirely', () => {
+    assert.equal(maskPhone(undefined), '');
+    assert.equal(maskPhone('12345'), '••••');
   });
 });
 

@@ -14,6 +14,7 @@ import {
   isEventMember,
   joinEvent,
   listEventsForUser,
+  publicContribution,
   updateEvent,
   voidContribution,
 } from './events.service';
@@ -214,5 +215,31 @@ describe('contributions', () => {
 
   it('returns null when voiding a missing contribution', () => {
     assert.equal(voidContribution('missing', 'usr_admin'), null);
+  });
+
+  it('masks phones for members but not for admins', () => {
+    const event = createEvent({ title: 'Event' });
+    const contribution = createContribution({
+      eventId: event.id,
+      contributorName: 'Brian',
+      phone: '254712345678',
+      amountKes: 500,
+      method: 'mpesa',
+    });
+
+    assert.equal(publicContribution(contribution, 'member').phone, '2547••••678');
+    assert.equal(publicContribution(contribution, 'admin').phone, '254712345678');
+  });
+
+  it('leaves rows without a phone untouched', () => {
+    const event = createEvent({ title: 'Event' });
+    const contribution = createManualContribution({
+      eventId: event.id,
+      contributorName: 'No phone',
+      amountKes: 100,
+      method: 'cash',
+      recordedBy: 'usr_admin',
+    });
+    assert.equal(publicContribution(contribution, 'member').phone, undefined);
   });
 });
