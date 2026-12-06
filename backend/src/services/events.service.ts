@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 
 import { getDb, persist } from '../db/store';
-import type { Contribution, ContributionMethod, Event, PaymentStatus } from '../types';
+import type {
+  Contribution,
+  ContributionMethod,
+  Event,
+  Membership,
+  PaymentStatus,
+} from '../types';
 
 // --- Events ---
 
@@ -15,6 +21,63 @@ export function listEvents(): Event[] {
 
 export function getEvent(id: string): Event | null {
   return getDb().events.find((e) => e.id === id) ?? null;
+}
+
+/** True once the event's deadline has passed (no deadline means never). */
+export function hasDeadlinePassed(event: Event, now: Date = new Date()): boolean {
+  if (!event.deadline) return false;
+  const deadline = new Date(event.deadline);
+  if (Number.isNaN(deadline.getTime())) return false;
+  return deadline.getTime() <= now.getTime();
+}
+
+/** Contributions are accepted only while the event is open and before its deadline. */
+export function isAcceptingContributions(event: Event, now: Date = new Date()): boolean {
+  return event.isOpen && !hasDeadlinePassed(event, now);
+}
+
+// --- Memberships ---
+
+export function listMemberships(userId: string): Membership[] {
+  return getDb().memberships.filter((m) => m.userId === userId);
+}
+
+export function isEventMember(eventId: string, userId: string): boolean {
+  return getDb().memberships.some((m) => m.eventId === eventId && m.userId === userId);
+}
+
+/** Admin sees everything; a member only sees events they joined. */
+export function listEventsForUser(userId: string, role: string): Event[] {
+  if (role === 'admin') return listEvents();
+  const joined = new Set(listMemberships(userId).map((m) => m.eventId));
+  return listEvents().filter((event) => joined.has(event.id));
+}
+
+export function findEventByInviteCode(code: string): Event | null {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return null;
+  return getDb().events.find((e) => (e.inviteCode ?? '').toUpperCase() === normalized) ?? null;
+}
+
+export interface JoinResult {
+  event: Event;
+  alreadyJoined: boolean;
+}
+
+export function joinEvent(event: Event, userId: string): JoinResult {
+  if (isEventMember(event.id, userId)) {
+    return { event, alreadyJoined: true };
+  }
+  const db = getDb();
+  const membership: Membership = {
+    id: crypto.randomUUID(),
+    eventId: event.id,
+    userId,
+    joinedAt: new Date().toISOString(),
+  };
+  db.memberships.push(membership);
+  persist();
+  return { event, alreadyJoined: false };
 }
 
 export interface CreateEventInput {
@@ -52,13 +115,54 @@ export function createEvent(input: CreateEventInput): Event {
   return event;
 }
 
-export function setEventOpen(id: string, isOpen: boolean): Event | null {
-  const db = getDb();
-  const event = db.events.find((e) => e.id === id);
+export interface UpdateEventInput {
+  title?: string;
+  description?: string | null;
+  organizerName?: string | null;
+  targetKes?: number | null;
+  deadline?: string | null;
+  isOpen?: boolean;
+}
+
+/** Partial update. `null` clears an optional field; omitted fields are untouched. */
+export function updateEvent(id: string, input: UpdateEventInput): Event | null {
+  const event = getDb().events.find((e) => e.id === id);
   if (!event) return null;
-  event.isOpen = isOpen;
+
+  if (input.title !== undefined) event.title = input.title.trim();
+  if (input.description !== undefined) {
+    event.description = input.description?.trim() || undefined;
+  }
+  if (input.organizerName !== undefined) {
+    event.organizerName = input.organizerName?.trim() || undefined;
+  }
+  if (input.targetKes !== undefined) {
+    event.targetKes = input.targetKes && input.targetKes > 0 ? input.targetKes : undefined;
+  }
+  if (input.deadline !== undefined) {
+    event.deadline = input.deadline || undefined;
+  }
+  if (input.isOpen !== undefined) event.isOpen = input.isOpen;
+
   persist();
   return event;
+}
+
+export function setEventOpen(id: string, isOpen: boolean): Event | null {
+  return updateEvent(id, { isOpen });
+}
+
+/** Delete an event and everything that belongs to it. */
+export function deleteEvent(id: string): boolean {
+  const db = getDb();
+  const index = db.events.findIndex((e) => e.id === id);
+  if (index === -1) return false;
+
+  db.events.splice(index, 1);
+  db.contributions = db.contributions.filter((c) => c.eventId !== id);
+  db.memberships = db.memberships.filter((m) => m.eventId !== id);
+  persist();
+  return true;
 }
 
 // --- Contributions ---
@@ -73,11 +177,11 @@ export function getContribution(id: string): Contribution | null {
   return getDb().contributions.find((c) => c.id === id) ?? null;
 }
 
-export function findContributionByCheckoutRequestId(
-  checkoutRequestId: string,
+export function findContributionByPaymentReference(
+  paymentReference: string,
 ): Contribution | null {
   return (
-    getDb().contributions.find((c) => c.checkoutRequestId === checkoutRequestId) ?? null
+    getDb().contributions.find((c) => c.paymentReference === paymentReference) ?? null
   );
 }
 
@@ -87,9 +191,10 @@ export interface CreateContributionInput {
   phone: string;
   amountKes: number;
   method: ContributionMethod;
+  contributorId?: string;
 }
 
-/** Member contribution — starts PENDING; only promoted after M-Pesa verification. */
+/** Member contribution — starts PENDING; only promoted after provider verification. */
 export function createContribution(input: CreateContributionInput): Contribution {
   const db = getDb();
   const contribution: Contribution = {
@@ -101,6 +206,7 @@ export function createContribution(input: CreateContributionInput): Contribution
     method: input.method,
     status: 'pending',
     isManual: false,
+    contributorId: input.contributorId,
     createdAt: new Date().toISOString(),
   };
   db.contributions.unshift(contribution);
@@ -135,35 +241,79 @@ export function createManualContribution(
     recordedBy: input.recordedBy,
     reference: input.reference?.trim() || undefined,
     createdAt: new Date().toISOString(),
+    paidAt: new Date().toISOString(),
   };
   db.contributions.unshift(contribution);
   persist();
   return contribution;
 }
 
+export interface StatusUpdate {
+  mpesaReceipt?: string;
+  failureReason?: string;
+  paidAt?: string;
+}
+
 export function setContributionStatus(
   id: string,
   status: PaymentStatus,
-  mpesaReceipt?: string,
+  update: StatusUpdate = {},
 ): Contribution | null {
-  const db = getDb();
-  const contribution = db.contributions.find((c) => c.id === id);
+  const contribution = getDb().contributions.find((c) => c.id === id);
   if (!contribution) return null;
+
   contribution.status = status;
-  if (mpesaReceipt) contribution.mpesaReceipt = mpesaReceipt;
+  if (update.mpesaReceipt) contribution.mpesaReceipt = update.mpesaReceipt;
+  if (update.failureReason !== undefined) {
+    contribution.failureReason = update.failureReason || undefined;
+  }
+  if (update.paidAt !== undefined) contribution.paidAt = update.paidAt || undefined;
   persist();
   return contribution;
 }
 
-export function attachCheckoutRequestId(
+/** Link the Paystack reference and move the contribution into 'initiated'. */
+export function attachPaymentReference(
   id: string,
-  checkoutRequestId: string,
+  paymentReference: string,
 ): Contribution | null {
-  const db = getDb();
-  const contribution = db.contributions.find((c) => c.id === id);
+  const contribution = getDb().contributions.find((c) => c.id === id);
   if (!contribution) return null;
-  contribution.checkoutRequestId = checkoutRequestId;
+
+  contribution.paymentReference = paymentReference;
   contribution.status = 'initiated';
+  contribution.failureReason = undefined;
+  persist();
+  return contribution;
+}
+
+/** Contributions whose provider outcome is not final yet. */
+export function listPaymentsToReconcile(eventId: string): Contribution[] {
+  return listContributions(eventId).filter(
+    (c) =>
+      c.method === 'mpesa' &&
+      Boolean(c.paymentReference) &&
+      (c.status === 'pending' || c.status === 'initiated' || c.status === 'processing'),
+  );
+}
+
+/**
+ * Admin reversal/void. Confirmed money is never silently deleted: the row is
+ * kept and moved to 'reversed', which removes it from collected totals while
+ * preserving the audit trail.
+ */
+export function voidContribution(
+  id: string,
+  adminId: string,
+  reason?: string,
+): Contribution | null {
+  const contribution = getDb().contributions.find((c) => c.id === id);
+  if (!contribution) return null;
+  if (contribution.status === 'reversed') return contribution;
+
+  contribution.status = 'reversed';
+  contribution.voidedBy = adminId;
+  contribution.voidReason = reason?.trim() || undefined;
   persist();
   return contribution;
 }
