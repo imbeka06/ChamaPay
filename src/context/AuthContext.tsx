@@ -9,17 +9,19 @@ import {
   type PropsWithChildren,
 } from 'react';
 
-import type { Role, Session } from '@/domain/models';
-import {
-  authenticateAsync,
-} from '@/services/biometric';
+import type { Role, Session, User } from '@/domain/models';
+import { setUnauthorizedHandler } from '@/services/api';
+import { authenticateAsync } from '@/services/biometric';
 import {
   isBiometricEnabled,
+  register as serviceRegister,
   restoreSession,
   setBiometricEnabled,
   signIn as serviceSignIn,
   signOut as serviceSignOut,
+  updateProfile as serviceUpdateProfile,
   type Credentials,
+  type RegistrationInput,
 } from '@/services/auth';
 
 export interface AuthContextValue {
@@ -31,7 +33,10 @@ export interface AuthContextValue {
   isLocked: boolean;
   role: Role | null;
   signIn: (credentials: Credentials, enableBiometric?: boolean) => Promise<Session>;
+  register: (input: RegistrationInput, enableBiometric?: boolean) => Promise<Session>;
   signOut: () => Promise<void>;
+  /** Persist a server-confirmed profile change and update the live session. */
+  updateUser: (name: string) => Promise<User>;
   /** Prompt device biometrics and, on success, unlock the pending session. */
   unlockWithBiometric: () => Promise<boolean>;
 }
@@ -68,6 +73,24 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
+  const signOut = useCallback(async () => {
+    await serviceSignOut();
+    pendingSession.current = null;
+    setSession(null);
+    setIsLocked(false);
+  }, []);
+
+  // A rejected token (401) means the stored session is no longer usable.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      pendingSession.current = null;
+      setSession(null);
+      setIsLocked(false);
+      void serviceSignOut();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   const signIn = useCallback(
     async (credentials: Credentials, enableBiometric = false): Promise<Session> => {
       const next = await serviceSignIn(credentials);
@@ -80,11 +103,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [],
   );
 
-  const signOut = useCallback(async () => {
-    await serviceSignOut();
-    pendingSession.current = null;
-    setSession(null);
-    setIsLocked(false);
+  const register = useCallback(
+    async (input: RegistrationInput, enableBiometric = false): Promise<Session> => {
+      const next = await serviceRegister(input);
+      if (enableBiometric) await setBiometricEnabled(true);
+      pendingSession.current = null;
+      setIsLocked(false);
+      setSession(next);
+      return next;
+    },
+    [],
+  );
+
+  const updateUser = useCallback(async (name: string): Promise<User> => {
+    const user = await serviceUpdateProfile(name);
+    setSession((current) => (current ? { ...current, user } : current));
+    return user;
   }, []);
 
   const unlockWithBiometric = useCallback(async (): Promise<boolean> => {
@@ -106,10 +140,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isLocked,
       role: session?.user.role ?? null,
       signIn,
+      register,
       signOut,
+      updateUser,
       unlockWithBiometric,
     }),
-    [session, isLoading, isLocked, signIn, signOut, unlockWithBiometric],
+    [session, isLoading, isLocked, signIn, register, signOut, updateUser, unlockWithBiometric],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
