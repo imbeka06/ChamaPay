@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   hashPassword,
   signToken,
+  toPublicUser,
   verifyPassword,
   verifyToken,
 } from './auth.service';
@@ -35,6 +36,14 @@ describe('password hashing', () => {
 
   it('rejects malformed stored hashes', () => {
     assert.equal(verifyPassword('secret123', 'not-a-hash'), false);
+  });
+});
+
+describe('public user shape', () => {
+  it('never exposes the password hash', () => {
+    const publicUser = toPublicUser({ ...user, passwordHash: 'salt:hash' });
+    assert.equal('passwordHash' in publicUser, false);
+    assert.equal(publicUser.id, 'usr_test');
   });
 });
 
