@@ -11,8 +11,18 @@ function readList(name: string, fallback: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * `PORT=0` (common in dev tooling shells) would bind a random port, which the
+ * mobile app can never reach, so ignore anything that is not a real port.
+ */
+function readPort(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  const port = Number(raw);
+  return raw && Number.isInteger(port) && port > 0 && port < 65_536 ? port : fallback;
+}
+
 export const config = {
-  port: Number(process.env.PORT ?? 4000),
+  port: readPort('PORT', 4000),
   jwtSecret: read('JWT_SECRET', 'dev-secret-change-me'),
 
   /** Comma-separated allowlist. '*' keeps the permissive dev default. */
