@@ -34,6 +34,7 @@ function RootNavigator() {
       >
         <Stack.Protected guard={!session}>
           <Stack.Screen name="login" />
+          <Stack.Screen name="register" />
         </Stack.Protected>
         <Stack.Protected guard={!!session && role === 'member'}>
           <Stack.Screen name="(member)" />

@@ -14,8 +14,10 @@ export default function MemberLayout() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="join" options={{ title: 'Join event' }} />
       <Stack.Screen name="event/[id]/index" options={{ title: 'Event' }} />
       <Stack.Screen name="event/[id]/contribute" options={{ title: 'Contribute' }} />
+      <Stack.Screen name="payment/[id]" options={{ title: 'Payment' }} />
       <Stack.Screen name="receipt/[id]" options={{ title: 'Receipt' }} />
     </Stack>
   );
