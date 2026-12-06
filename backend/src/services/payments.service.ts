@@ -114,15 +114,19 @@ export function handleWebhookEvent(
   const contribution = findContributionByPaymentReference(reference);
   if (!contribution) return { contributionId: null, status: 'ignored' };
 
-  if (contribution.status === 'success' || contribution.status === 'reversed') {
-    return { contributionId: contribution.id, status: 'ignored' };
-  }
-
+  // Reversals are handled first so a confirmed charge can still be refunded.
   if (event === 'refund.processed' || data?.status === 'reversed') {
+    if (contribution.status === 'reversed') {
+      return { contributionId: contribution.id, status: 'ignored' };
+    }
     setContributionStatus(contribution.id, 'reversed', {
       failureReason: 'Payment was reversed by the provider.',
     });
     return { contributionId: contribution.id, status: 'reversed' };
+  }
+
+  if (contribution.status === 'success' || contribution.status === 'reversed') {
+    return { contributionId: contribution.id, status: 'ignored' };
   }
 
   const succeeded = event === 'charge.success' || data?.status === 'success';
