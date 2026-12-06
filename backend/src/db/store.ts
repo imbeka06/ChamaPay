@@ -10,7 +10,7 @@ export interface DbShape {
   memberships: Membership[];
 }
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = process.env.CHAMAPAY_DATA_DIR ?? path.join(process.cwd(), 'data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
 
 let db: DbShape = { users: [], events: [], contributions: [], memberships: [] };
