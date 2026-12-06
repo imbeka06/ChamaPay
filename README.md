@@ -63,14 +63,22 @@ npm install
 npx expo start
 ```
 
-Point the app at the backend via `EXPO_PUBLIC_API_URL`. The default is
-`http://localhost:4000/api`, which works in the iOS simulator / web. On a
-**physical device**, `localhost` refers to the phone itself — use your machine's
-LAN IP instead:
+Scan the QR code with Expo Go (Android) or the Camera app (iOS). The phone and
+the computer must be on the same Wi-Fi.
+
+In development the app reuses the Expo packager host for the API, so scanning
+reaches the backend on port 4000 without any setup. Override it with
+`EXPO_PUBLIC_API_URL` when the backend lives elsewhere:
 
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.x.x:4000/api npx expo start
 ```
+
+Common failures: `Could not reach the server. Is the backend running?` means the
+API is not up on port 4000 (or a firewall blocks it); an Expo Go "incompatible
+SDK" screen means the app on the phone is older than SDK 58 — update Expo Go
+from the store, or run `npx expo start --tunnel` if your network isolates
+clients (set `EXPO_PUBLIC_API_URL` to a tunnel for the backend too).
 
 **Dev accounts:** admin `0712 345 678` / `admin123` · member `0723 456 789` / `member123`.
 
