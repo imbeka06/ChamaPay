@@ -15,6 +15,17 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/**
+ * Registered by AuthContext so an expired/invalid token signs the user out
+ * instead of leaving every screen stuck on an error.
+ */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
 async function readToken(): Promise<string | null> {
   const raw = await getItem(STORAGE_KEYS.session);
   if (!raw) return null;
@@ -56,8 +67,26 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     } catch {
       // non-JSON error body
     }
+
+    // An expired/invalid token means the stored session is gone: sign out once.
+    if (res.status === 401 && token) unauthorizedHandler?.();
+
     throw new ApiError(message, res.status);
   }
 
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** For resources where "not found" is a normal, screen-level outcome. */
+export async function apiOrNull<T>(
+  path: string,
+  options: ApiOptions = {},
+): Promise<T | null> {
+  try {
+    return await api<T>(path, options);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
