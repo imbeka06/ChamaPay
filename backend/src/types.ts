@@ -30,12 +30,21 @@ export interface Contribution {
   method: ContributionMethod;
   status: PaymentStatus;
   isManual: boolean;
+  /** Stable contributor identity: the signed-in user for member contributions. */
+  contributorId?: string;
   recordedBy?: string;
   reference?: string;
-  /** M-Pesa STK push id — used to reconcile the webhook. */
-  checkoutRequestId?: string;
+  /** Paystack transaction reference used to reconcile the charge/webhook. */
+  paymentReference?: string;
   /** M-Pesa receipt number, set only after provider verification. */
   mpesaReceipt?: string;
+  /** Human-readable provider reason for a failed/cancelled charge. */
+  failureReason?: string;
+  /** ISO-8601 timestamp of provider confirmation. */
+  paidAt?: string;
+  /** Admin who reversed/voided the entry, and why. */
+  voidedBy?: string;
+  voidReason?: string;
   createdAt: string;
 }
 
@@ -49,6 +58,14 @@ export interface Event {
   isOpen: boolean;
   inviteCode?: string;
   createdAt: string;
+}
+
+/** A member's link to an event (created by redeeming the invite code). */
+export interface Membership {
+  id: string;
+  eventId: string;
+  userId: string;
+  joinedAt: string;
 }
 
 /** Public user shape — never leak the password hash. */
