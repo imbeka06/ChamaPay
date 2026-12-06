@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
 import { Screen } from '@/components/common/Screen';
@@ -14,38 +14,51 @@ type LoadState = 'loading' | 'ready' | 'error';
 export default function AdminEvents() {
   const [overviews, setOverviews] = useState<EventOverview[]>([]);
   const [state, setState] = useState<LoadState>('loading');
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(() => {
-    listEventOverviews()
-      .then((data) => {
-        setOverviews(data);
-        setState('ready');
-      })
-      .catch(() => {
-        setState('error');
-      });
+  const load = useCallback(async () => {
+    try {
+      const data = await listEventOverviews();
+      setOverviews(data);
+      setState('ready');
+    } catch {
+      setState('error');
+    }
   }, []);
 
   // Refetch on focus so newly created/edited events appear when returning.
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
     }, [load]),
   );
 
-  const retry = useCallback(() => {
+  const retry = useCallback(async () => {
     setState('loading');
-    load();
+    await load();
+  }, [load]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
   }, [load]);
 
   return (
     <Screen>
       <FlatList
         data={overviews}
-        keyExtractor={(o) => o.event.id}
+        keyExtractor={(overview) => overview.event.id}
         renderItem={({ item }) => <EventCard overview={item} />}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={styles.heading}>Events</Text>
