@@ -12,7 +12,7 @@ import { AuthError } from '@/services/auth';
 import { colors, radii, spacing, typography } from '@/theme';
 
 export default function LoginScreen() {
-  const { signIn, isLocked, unlockWithBiometric } = useSession();
+  const { signIn, signOut, isLocked, unlockWithBiometric } = useSession();
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -42,6 +42,12 @@ export default function LoginScreen() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSwitchAccount = async () => {
+    await signOut();
+    setShowForm(true);
+    setError(null);
   };
 
   const handleBiometricUnlock = async () => {
@@ -105,6 +111,11 @@ export default function LoginScreen() {
             </Text>
           )}
           <Button label="Use password instead" variant="ghost" onPress={() => setShowForm(true)} />
+          <Button
+            label="Sign in with another account"
+            variant="ghost"
+            onPress={handleSwitchAccount}
+          />
         </View>
       ) : null}
 
