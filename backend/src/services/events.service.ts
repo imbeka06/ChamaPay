@@ -47,9 +47,16 @@ export function isEventMember(eventId: string, userId: string): boolean {
   return getDb().memberships.some((m) => m.eventId === eventId && m.userId === userId);
 }
 
-/** Admin sees everything; a member only sees events they joined. */
+/** Admins manage only the events they created; legacy rows without an owner stay visible. */
+export function canAdminAccessEvent(event: Event, userId: string | undefined): boolean {
+  return !event.createdBy || event.createdBy === userId;
+}
+
+/** An admin sees the groups they organise; a member only sees events they joined. */
 export function listEventsForUser(userId: string, role: string): Event[] {
-  if (role === 'admin') return listEvents();
+  if (role === 'admin') {
+    return listEvents().filter((event) => canAdminAccessEvent(event, userId));
+  }
   const joined = new Set(listMemberships(userId).map((m) => m.eventId));
   return listEvents().filter((event) => joined.has(event.id));
 }
@@ -87,6 +94,7 @@ export interface CreateEventInput {
   organizerName?: string;
   targetKes?: number;
   deadline?: string;
+  createdBy?: string;
 }
 
 function generateInviteCode(): string {
@@ -109,6 +117,7 @@ export function createEvent(input: CreateEventInput): Event {
     deadline: input.deadline || undefined,
     isOpen: true,
     inviteCode: generateInviteCode(),
+    createdBy: input.createdBy,
     createdAt: new Date().toISOString(),
   };
   db.events.unshift(event);
@@ -195,7 +204,11 @@ export function findContributionByPaymentReference(
   paymentReference: string,
 ): Contribution | null {
   return (
-    getDb().contributions.find((c) => c.paymentReference === paymentReference) ?? null
+    getDb().contributions.find(
+      (c) =>
+        c.paymentReference === paymentReference ||
+        (c.paymentReferences ?? []).includes(paymentReference),
+    ) ?? null
   );
 }
 
@@ -266,6 +279,7 @@ export interface StatusUpdate {
   mpesaReceipt?: string;
   failureReason?: string;
   paidAt?: string;
+  paymentReference?: string;
 }
 
 export function setContributionStatus(
@@ -282,11 +296,12 @@ export function setContributionStatus(
     contribution.failureReason = update.failureReason || undefined;
   }
   if (update.paidAt !== undefined) contribution.paidAt = update.paidAt || undefined;
+  if (update.paymentReference) contribution.paymentReference = update.paymentReference;
   persist();
   return contribution;
 }
 
-/** Link the Paystack reference and move the contribution into 'initiated'. */
+/** Link the Paystack reference, keep the earlier attempts, and move to 'initiated'. */
 export function attachPaymentReference(
   id: string,
   paymentReference: string,
@@ -294,6 +309,9 @@ export function attachPaymentReference(
   const contribution = getDb().contributions.find((c) => c.id === id);
   if (!contribution) return null;
 
+  const history = contribution.paymentReferences ?? [];
+  if (!history.includes(paymentReference)) history.push(paymentReference);
+  contribution.paymentReferences = history;
   contribution.paymentReference = paymentReference;
   contribution.status = 'initiated';
   contribution.failureReason = undefined;

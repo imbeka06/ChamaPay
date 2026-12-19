@@ -55,6 +55,8 @@ export interface Contribution {
   reference?: string;
   /** Paystack reference used to reconcile the webhook. */
   paymentReference?: string;
+  /** Every Paystack reference tried for this contribution (retries append). */
+  paymentReferences?: string[];
   /** M-Pesa receipt number, set only after provider verification. */
   mpesaReceipt?: string;
   /** Provider reason when a charge fails. */
@@ -81,5 +83,7 @@ export interface Event {
   isOpen: boolean;
   /** Invite/join code for group members. */
   inviteCode?: string;
+  /** Admin who created the event. */
+  createdBy?: string;
   createdAt: string;
 }

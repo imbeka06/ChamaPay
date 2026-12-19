@@ -61,8 +61,10 @@ export default function AdminEvents() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={styles.heading}>Events</Text>
-            <Text style={styles.subtitle}>Manage your group’s fundraisers.</Text>
+            <Text style={styles.heading}>Your groups</Text>
+            <Text style={styles.subtitle}>
+              Groups you organise. Open one to see its ledger and invite code.
+            </Text>
             <Button label="New event" onPress={() => router.push('/event/new')} />
           </View>
         }
@@ -74,8 +76,8 @@ export default function AdminEvents() {
           ) : (
             <StateView
               kind="empty"
-              title="No events yet"
-              message="Create your first event to start collecting contributions."
+              title="No groups yet"
+              message="Create your first group event to start collecting contributions."
             />
           )
         }

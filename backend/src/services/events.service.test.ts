@@ -136,10 +136,17 @@ describe('memberships', () => {
     assert.deepEqual(mine.map((e) => e.title), ['Joined']);
   });
 
-  it('shows admins every event', () => {
+  it('shows admins every legacy event without an owner', () => {
     createEvent({ title: 'A' });
     createEvent({ title: 'B' });
     assert.equal(listEventsForUser('usr_admin', 'admin').length, 2);
+  });
+
+  it('scopes admins to the events they created', () => {
+    createEvent({ title: 'Mine', createdBy: 'admin_a' });
+    createEvent({ title: 'Theirs', createdBy: 'admin_b' });
+    const mine = listEventsForUser('admin_a', 'admin');
+    assert.deepEqual(mine.map((e) => e.title), ['Mine']);
   });
 });
 

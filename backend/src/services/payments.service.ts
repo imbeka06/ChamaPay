@@ -5,7 +5,6 @@ import {
   getContribution,
   listPaymentsToReconcile,
   setContributionStatus,
-  type StatusUpdate,
 } from './events.service';
 import {
   initializeMpesaCharge,
@@ -37,7 +36,19 @@ export function buildPaymentReference(contributionId: string, now = Date.now()):
   return `CP-${shortId}-${now.toString(36).toUpperCase()}`;
 }
 
+/** Every Paystack reference tried for a contribution, oldest first. */
+export function paymentReferencesOf(contribution: Contribution): string[] {
+  const references = [
+    ...(contribution.paymentReferences ?? []),
+    ...(contribution.paymentReference ? [contribution.paymentReference] : []),
+  ];
+  return [...new Set(references)];
+}
+
 const FINAL_STATUSES = new Set(['success', 'reversed', 'cancelled']);
+
+/** Guards against two simultaneous STK pushes for the same contribution. */
+const initiating = new Set<string>();
 
 export interface InitiateResult {
   reference: string;
@@ -48,6 +59,11 @@ export interface InitiateResult {
 /**
  * Send the M-Pesa STK push for a pending contribution. The contribution moves
  * to 'initiated' and is linked to the Paystack reference used for reconciliation.
+ *
+ * A previous attempt is always checked first. If it already succeeded we mark
+ * the contribution paid instead of charging again; if it is still on the
+ * member's phone we return that prompt instead of sending a duplicate (Paystack
+ * blocks duplicates with "Rule limited.").
  */
 export async function initiatePayment(contribution: Contribution): Promise<InitiateResult> {
   if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
@@ -60,26 +76,55 @@ export async function initiatePayment(contribution: Contribution): Promise<Initi
   if (!contribution.phone) {
     throw new PaymentError('This contribution has no phone number to charge.', 400);
   }
+  if (initiating.has(contribution.id)) {
+    throw new PaymentError('A payment for this contribution is already being started.', 409);
+  }
 
-  const reference = buildPaymentReference(contribution.id);
-  const charge = await initializeMpesaCharge({
-    phone: contribution.phone,
-    amountKes: contribution.amountKes,
-    reference,
-    metadata: {
-      contributionId: contribution.id,
-      eventId: contribution.eventId,
-    },
-  });
+  initiating.add(contribution.id);
+  try {
+    for (const reference of paymentReferencesOf(contribution).reverse()) {
+      const existing = await verifyTransaction(reference);
+      if (existing.status === 'success') {
+        setContributionStatus(contribution.id, 'success', {
+          mpesaReceipt: existing.receipt,
+          paidAt: existing.paidAt ?? new Date().toISOString(),
+          failureReason: '',
+          paymentReference: reference,
+        });
+        throw new PaymentError('This contribution is already paid.', 409);
+      }
+      if (existing.status === 'pending') {
+        return {
+          reference,
+          status: 'initiated',
+          displayText:
+            'An M-Pesa prompt is already on its way. Enter your PIN on your phone to approve it.',
+        };
+      }
+    }
 
-  attachPaymentReference(contribution.id, charge.reference);
-  return {
-    reference: charge.reference,
-    status: 'initiated',
-    displayText:
-      charge.displayText ??
-      'An M-Pesa prompt was sent. Enter your PIN on your phone to approve it.',
-  };
+    const reference = buildPaymentReference(contribution.id);
+    const charge = await initializeMpesaCharge({
+      phone: contribution.phone,
+      amountKes: contribution.amountKes,
+      reference,
+      metadata: {
+        contributionId: contribution.id,
+        eventId: contribution.eventId,
+      },
+    });
+
+    attachPaymentReference(contribution.id, charge.reference);
+    return {
+      reference: charge.reference,
+      status: 'initiated',
+      displayText:
+        charge.displayText ??
+        'An M-Pesa prompt was sent. Enter your PIN on your phone to approve it.',
+    };
+  } finally {
+    initiating.delete(contribution.id);
+  }
 }
 
 export interface PaymentOutcome {
@@ -152,6 +197,7 @@ export function handleWebhookEvent(
       mpesaReceipt: receipt ?? undefined,
       paidAt: data?.paid_at ?? new Date().toISOString(),
       failureReason: '',
+      paymentReference: reference,
     });
     return { contributionId: contribution.id, status: 'success', receipt: receipt ?? undefined };
   }
@@ -173,32 +219,90 @@ export interface VerifyResult {
   contribution: Contribution;
 }
 
-/** Authoritative re-query when the webhook is late or missing. */
+/**
+ * Authoritative re-query when the webhook is late or missing. Checks every
+ * reference tried for the contribution, newest first: a successful charge
+ * always wins, so a failed retry can never hide money that was collected.
+ */
 export async function verifyPayment(contribution: Contribution): Promise<VerifyResult> {
   if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
-  if (!contribution.paymentReference) {
+  const references = paymentReferencesOf(contribution);
+  if (references.length === 0) {
     throw new PaymentError('No payment has been initiated for this contribution yet.', 409);
   }
 
-  const verification = await verifyTransaction(contribution.paymentReference);
-  const update: StatusUpdate = {};
-
-  if (verification.status === 'success') {
-    update.mpesaReceipt = verification.receipt;
-    update.paidAt = verification.paidAt ?? new Date().toISOString();
-    update.failureReason = '';
-    setContributionStatus(contribution.id, 'success', update);
-  } else if (verification.status === 'failed') {
-    update.failureReason = verification.failureReason;
-    setContributionStatus(contribution.id, 'failed', update);
-  } else if (verification.status === 'reversed') {
-    update.failureReason = 'Payment was reversed by the provider.';
-    setContributionStatus(contribution.id, 'reversed', update);
+  if (contribution.status === 'success' || contribution.status === 'reversed') {
+    return {
+      status: contribution.status,
+      receipt: contribution.mpesaReceipt,
+      failureReason: contribution.failureReason,
+      contribution,
+    };
   }
 
+  let pending = false;
+  let lastFailure: string | undefined;
+
+  for (const reference of [...references].reverse()) {
+    const verification = await verifyTransaction(reference);
+
+    if (verification.status === 'success') {
+      if (
+        typeof verification.amountKes === 'number' &&
+        verification.amountKes !== contribution.amountKes
+      ) {
+        lastFailure = 'Amount paid did not match the contribution amount.';
+        continue;
+      }
+      setContributionStatus(contribution.id, 'success', {
+        mpesaReceipt: verification.receipt,
+        paidAt: verification.paidAt ?? new Date().toISOString(),
+        failureReason: '',
+        paymentReference: reference,
+      });
+      const updated = getContribution(contribution.id) ?? contribution;
+      return {
+        status: 'success',
+        receipt: updated.mpesaReceipt,
+        failureReason: updated.failureReason,
+        contribution: updated,
+      };
+    }
+
+    if (verification.status === 'reversed') {
+      setContributionStatus(contribution.id, 'reversed', {
+        failureReason: 'Payment was reversed by the provider.',
+        paymentReference: reference,
+      });
+      const updated = getContribution(contribution.id) ?? contribution;
+      return {
+        status: 'reversed',
+        receipt: updated.mpesaReceipt,
+        failureReason: updated.failureReason,
+        contribution: updated,
+      };
+    }
+
+    if (verification.status === 'pending') pending = true;
+    if (verification.status === 'failed') lastFailure = verification.failureReason;
+  }
+
+  if (pending) {
+    return {
+      status: 'pending',
+      receipt: contribution.mpesaReceipt,
+      failureReason: contribution.failureReason,
+      contribution,
+    };
+  }
+
+  setContributionStatus(contribution.id, 'failed', {
+    failureReason: lastFailure,
+    paymentReference: references[references.length - 1],
+  });
   const updated = getContribution(contribution.id) ?? contribution;
   return {
-    status: verification.status,
+    status: 'failed',
     receipt: updated.mpesaReceipt,
     failureReason: updated.failureReason,
     contribution: updated,

@@ -38,12 +38,14 @@ router.post('/login', (req, res) => {
   res.json({ token: signToken(user), user: toPublicUser(user) });
 });
 
-// POST /api/auth/register  { name, phone, password } -> { token, user }
+// POST /api/auth/register  { name, phone, password, role? } -> { token, user }
+// role is 'member' by default; 'admin' creates an organiser account.
 router.post('/register', (req, res) => {
-  const { name, phone, password } = (req.body ?? {}) as {
+  const { name, phone, password, role } = (req.body ?? {}) as {
     name?: unknown;
     phone?: unknown;
     password?: unknown;
+    role?: unknown;
   };
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -59,13 +61,21 @@ router.post('/register', (req, res) => {
     res.status(400).json({ error: 'Password must be at least 8 characters.' });
     return;
   }
+  if (role !== undefined && role !== 'admin' && role !== 'member') {
+    res.status(400).json({ error: 'role must be admin or member.' });
+    return;
+  }
   if (findUserByPhone(normalized)) {
     res.status(409).json({ error: 'An account with this phone already exists. Sign in instead.' });
     return;
   }
 
-  // Self-registration always creates a member; admins are provisioned server-side.
-  const user = createUser({ name, phone: normalized, password, role: 'member' });
+  const user = createUser({
+    name,
+    phone: normalized,
+    password,
+    role: role === 'admin' ? 'admin' : 'member',
+  });
   res.status(201).json({ token: signToken(user), user: toPublicUser(user) });
 });
 

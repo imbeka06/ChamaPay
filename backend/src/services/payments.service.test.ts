@@ -202,6 +202,38 @@ describe('provider verification', () => {
     assert.equal(getContribution(contributionId)?.failureReason, 'Insufficient funds');
   });
 
+  it('confirms through an older reference when a retry failed afterwards', async () => {
+    const { contributionId, reference } = seedPending();
+    const retry = buildPaymentReference(contributionId, 1_700_000_000_999);
+    attachPaymentReference(contributionId, retry);
+
+    globalThis.fetch = (async (input: string | URL) => {
+      const url = String(input);
+      const body = url.includes(retry)
+        ? { status: true, data: { reference: retry, status: 'failed', gateway_response: 'Rule limited.' } }
+        : {
+            status: true,
+            data: {
+              reference,
+              status: 'success',
+              amount: 500000,
+              receipt_number: 'RCT-OLD-OK',
+              paid_at: '2026-12-06T09:00:00.000Z',
+            },
+          };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const result = await verifyPayment(getContribution(contributionId)!);
+    assert.equal(result.status, 'success');
+    assert.equal(result.receipt, 'RCT-OLD-OK');
+    assert.equal(getContribution(contributionId)?.status, 'success');
+    assert.equal(getContribution(contributionId)?.paymentReference, reference);
+  });
+
   it('keeps the contribution pending while the provider has no outcome', async () => {
     const { contributionId, reference } = seedPending();
     stubVerify({ status: true, data: { reference, status: 'ongoing' } });

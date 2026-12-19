@@ -102,6 +102,8 @@ export default function PaymentStatusScreen() {
       await load();
     } catch (error) {
       setNote(errorMessage(error, 'Could not send the M-Pesa prompt. Try again.'));
+      // The attempt may have already been paid or still be live; refresh first.
+      await load();
     } finally {
       setRetrying(false);
     }

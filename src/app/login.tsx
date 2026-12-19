@@ -61,6 +61,10 @@ export default function LoginScreen() {
         </View>
         <Text style={styles.wordmark}>ChamaPay</Text>
         <Text style={styles.tagline}>Group contributions, made trustworthy.</Text>
+        <Text style={styles.roleHint}>
+          Sign in with the phone number and password of your account. Organisers (admin)
+          create groups and events; members join a group with its invite code.
+        </Text>
       </View>
 
       {isLocked ? (
@@ -163,6 +167,7 @@ const styles = StyleSheet.create({
   },
   wordmark: { ...typography.display, color: colors.textPrimary },
   tagline: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
+  roleHint: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
 
   form: { gap: spacing.lg },
 

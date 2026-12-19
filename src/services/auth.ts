@@ -2,7 +2,7 @@
  * Authentication service — talks to the backend. No fixtures.
  * Screens never call the API directly; keep that behind this boundary.
  */
-import type { Session, User } from '@/domain/models';
+import type { Role, Session, User } from '@/domain/models';
 import { normalizeKenyanPhone } from '@/domain/validation';
 import { api, ApiError } from './api';
 import { STORAGE_KEYS, deleteItem, getItem, setItem } from './storage';
@@ -16,6 +16,8 @@ export interface RegistrationInput {
   name: string;
   phone: string;
   password: string;
+  /** 'member' joins groups with a code; 'admin' organises groups. */
+  role?: Role;
 }
 
 export class AuthError extends Error {
@@ -62,7 +64,12 @@ export async function register(input: RegistrationInput): Promise<Session> {
   try {
     const { token, user } = await api<{ token: string; user: User }>('/auth/register', {
       method: 'POST',
-      body: { name: input.name.trim(), phone, password: input.password },
+      body: {
+        name: input.name.trim(),
+        phone,
+        password: input.password,
+        role: input.role ?? 'member',
+      },
     });
     return persistSession({ token, user });
   } catch (e) {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { authenticate, requireRole, type AuthedRequest } from '../middleware/auth';
 import {
+  canAdminAccessEvent,
   createContribution,
   createEvent,
   createManualContribution,
@@ -24,9 +25,9 @@ import type { Event } from '../types';
 const router = Router();
 router.use(authenticate);
 
-/** Admin bypasses membership; members must have joined the event. */
+/** Members must have joined; an admin manages only the events they created. */
 function canAccessEvent(event: Event, req: AuthedRequest): boolean {
-  if (req.userRole === 'admin') return true;
+  if (req.userRole === 'admin') return canAdminAccessEvent(event, req.userId);
   return Boolean(req.userId) && isEventMember(event.id, req.userId as string);
 }
 
@@ -57,7 +58,7 @@ function validateEventFields(body: Record<string, unknown>): string | null {
   return null;
 }
 
-// GET /api/events — admins see all; members see the events they joined.
+// GET /api/events — admins see the groups they organise; members see joined events.
 router.get('/', (req: AuthedRequest, res) => {
   res.json(listEventsForUser(req.userId as string, req.userRole ?? 'member'));
 });
@@ -113,12 +114,23 @@ router.post('/', requireRole('admin'), (req: AuthedRequest, res) => {
     organizerName: typeof organizerName === 'string' ? organizerName : undefined,
     targetKes: typeof targetKes === 'number' ? targetKes : undefined,
     deadline: typeof deadline === 'string' ? (parseDeadline(deadline) ?? undefined) : undefined,
+    createdBy: req.userId,
   });
   res.status(201).json(event);
 });
 
 // PATCH /api/events/:id  (admin) — partial update, including open/close
 router.patch('/:id', requireRole('admin'), (req: AuthedRequest, res) => {
+  const existing = getEvent(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Event not found.' });
+    return;
+  }
+  if (!canAdminAccessEvent(existing, req.userId)) {
+    res.status(403).json({ error: 'This event belongs to another organiser.' });
+    return;
+  }
+
   const body = (req.body ?? {}) as Record<string, unknown>;
   const fieldError = validateEventFields(body);
   if (fieldError) {
@@ -157,11 +169,17 @@ router.patch('/:id', requireRole('admin'), (req: AuthedRequest, res) => {
 });
 
 // DELETE /api/events/:id  (admin) — also removes its contributions and memberships
-router.delete('/:id', requireRole('admin'), (req, res) => {
-  if (!deleteEvent(req.params.id)) {
+router.delete('/:id', requireRole('admin'), (req: AuthedRequest, res) => {
+  const existing = getEvent(req.params.id);
+  if (!existing) {
     res.status(404).json({ error: 'Event not found.' });
     return;
   }
+  if (!canAdminAccessEvent(existing, req.userId)) {
+    res.status(403).json({ error: 'This event belongs to another organiser.' });
+    return;
+  }
+  deleteEvent(req.params.id);
   res.json({ ok: true });
 });
 
@@ -242,6 +260,10 @@ router.post('/:id/contributions/manual', requireRole('admin'), (req: AuthedReque
   const event = getEvent(req.params.id);
   if (!event) {
     res.status(404).json({ error: 'Event not found.' });
+    return;
+  }
+  if (!canAdminAccessEvent(event, req.userId)) {
+    res.status(403).json({ error: 'This event belongs to another organiser.' });
     return;
   }
 

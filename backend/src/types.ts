@@ -36,6 +36,8 @@ export interface Contribution {
   reference?: string;
   /** Paystack transaction reference used to reconcile the charge/webhook. */
   paymentReference?: string;
+  /** Every Paystack reference tried for this contribution (retries append). */
+  paymentReferences?: string[];
   /** M-Pesa receipt number, set only after provider verification. */
   mpesaReceipt?: string;
   /** Human-readable provider reason for a failed/cancelled charge. */
@@ -57,6 +59,8 @@ export interface Event {
   deadline?: string;
   isOpen: boolean;
   inviteCode?: string;
+  /** Admin user who created the event; absent on legacy/seeded rows. */
+  createdBy?: string;
   createdAt: string;
 }
 

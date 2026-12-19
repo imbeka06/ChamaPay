@@ -38,6 +38,7 @@ export function seedDb(): {
       deadline: '2026-12-31T23:59:59Z',
       isOpen: true,
       inviteCode: 'CP-HARAMBEE',
+      createdBy: 'usr_admin_1',
       createdAt: now,
     },
     {
@@ -48,6 +49,7 @@ export function seedDb(): {
       targetKes: 0,
       isOpen: false,
       inviteCode: 'CP-MGR-DEC',
+      createdBy: 'usr_admin_1',
       createdAt: now,
     },
   ];
