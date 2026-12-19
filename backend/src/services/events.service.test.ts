@@ -10,6 +10,8 @@ import {
   findEventByInviteCode,
   getEvent,
   hasDeadlinePassed,
+  canManageEvent,
+  canViewEvent,
   isAcceptingContributions,
   isEventMember,
   joinEvent,
@@ -127,26 +129,36 @@ describe('memberships', () => {
     assert.equal(isEventMember(event.id, 'usr_1'), true);
   });
 
-  it('scopes member listings to joined events', () => {
+  it('scopes listings to joined events', () => {
     const joined = createEvent({ title: 'Joined' });
     createEvent({ title: 'Not joined' });
     joinEvent(joined, 'usr_1');
 
-    const mine = listEventsForUser('usr_1', 'member');
+    const mine = listEventsForUser('usr_1');
     assert.deepEqual(mine.map((e) => e.title), ['Joined']);
   });
 
-  it('shows admins every legacy event without an owner', () => {
-    createEvent({ title: 'A' });
-    createEvent({ title: 'B' });
-    assert.equal(listEventsForUser('usr_admin', 'admin').length, 2);
+  it('shows one account both organised and joined groups', () => {
+    createEvent({ title: 'Organised', createdBy: 'usr_1' });
+    const joined = createEvent({ title: 'Joined', createdBy: 'usr_2' });
+    createEvent({ title: 'Unrelated', createdBy: 'usr_2' });
+    joinEvent(joined, 'usr_1');
+
+    const mine = listEventsForUser('usr_1');
+    assert.deepEqual(mine.map((e) => e.title).sort(), ['Joined', 'Organised']);
   });
 
-  it('scopes admins to the events they created', () => {
-    createEvent({ title: 'Mine', createdBy: 'admin_a' });
-    createEvent({ title: 'Theirs', createdBy: 'admin_b' });
-    const mine = listEventsForUser('admin_a', 'admin');
-    assert.deepEqual(mine.map((e) => e.title), ['Mine']);
+  it('scopes management to the events the user created', () => {
+    const mine = createEvent({ title: 'Mine', createdBy: 'usr_a' });
+    const theirs = createEvent({ title: 'Theirs', createdBy: 'usr_b' });
+    assert.equal(canManageEvent(mine, 'usr_a'), true);
+    assert.equal(canManageEvent(theirs, 'usr_a'), false);
+  });
+
+  it('lets an organiser view their event without joining it', () => {
+    const event = createEvent({ title: 'Mine', createdBy: 'usr_a' });
+    assert.equal(canViewEvent(event, 'usr_a'), true);
+    assert.equal(canViewEvent(event, 'usr_b'), false);
   });
 });
 
@@ -224,7 +236,7 @@ describe('contributions', () => {
     assert.equal(voidContribution('missing', 'usr_admin'), null);
   });
 
-  it('masks phones for members but not for admins', () => {
+  it('masks phones for non-organisers but not for the organiser', () => {
     const event = createEvent({ title: 'Event' });
     const contribution = createContribution({
       eventId: event.id,
@@ -234,8 +246,8 @@ describe('contributions', () => {
       method: 'mpesa',
     });
 
-    assert.equal(publicContribution(contribution, 'member').phone, '2547••••678');
-    assert.equal(publicContribution(contribution, 'admin').phone, '254712345678');
+    assert.equal(publicContribution(contribution, false).phone, '2547••••678');
+    assert.equal(publicContribution(contribution, true).phone, '254712345678');
   });
 
   it('leaves rows without a phone untouched', () => {
@@ -247,6 +259,6 @@ describe('contributions', () => {
       method: 'cash',
       recordedBy: 'usr_admin',
     });
-    assert.equal(publicContribution(contribution, 'member').phone, undefined);
+    assert.equal(publicContribution(contribution, false).phone, undefined);
   });
 });

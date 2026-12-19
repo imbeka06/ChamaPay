@@ -3,7 +3,7 @@ import { Home, User } from 'lucide-react-native';
 
 import { colors } from '@/theme';
 
-export default function MemberTabsLayout() {
+export default function AppTabsLayout() {
   return (
     <Tabs
       screenOptions={{
@@ -19,7 +19,7 @@ export default function MemberTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Events',
+          title: 'Groups',
           tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
         }}
       />

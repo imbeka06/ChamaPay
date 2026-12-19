@@ -1,10 +1,11 @@
 import { Router } from 'express';
 
-import { authenticate, requireRole, type AuthedRequest } from '../middleware/auth';
+import { authenticate, type AuthedRequest } from '../middleware/auth';
 import {
+  canManageEvent,
+  canViewEvent,
   getContribution,
   getEvent,
-  isEventMember,
   publicContribution,
   voidContribution,
 } from '../services/events.service';
@@ -20,20 +21,28 @@ router.get('/:id', (req: AuthedRequest, res) => {
     return;
   }
 
-  if (req.userRole !== 'admin') {
-    const event = getEvent(contribution.eventId);
-    if (event && !isEventMember(event.id, req.userId as string)) {
-      res.status(403).json({ error: 'You have not joined this event.' });
-      return;
-    }
+  const event = getEvent(contribution.eventId);
+  if (event && !canViewEvent(event, req.userId)) {
+    res.status(403).json({ error: 'You have not joined this event.' });
+    return;
   }
-
-  res.json(publicContribution(contribution, req.userRole ?? 'member'));
+  const fullPhone = event ? canManageEvent(event, req.userId) : false;
+  res.json(publicContribution(contribution, fullPhone));
 });
 
-// POST /api/contributions/:id/void  (admin)  { reason? }
+// POST /api/contributions/:id/void  (organiser)  { reason? }
 // Reverses a contribution without deleting the audit trail.
-router.post('/:id/void', requireRole('admin'), (req: AuthedRequest, res) => {
+router.post('/:id/void', (req: AuthedRequest, res) => {
+  const existing = getContribution(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Contribution not found.' });
+    return;
+  }
+  const event = getEvent(existing.eventId);
+  if (!event || !canManageEvent(event, req.userId)) {
+    res.status(403).json({ error: 'You can only void contributions in events you organise.' });
+    return;
+  }
   const { reason } = (req.body ?? {}) as { reason?: unknown };
   const contribution = voidContribution(
     req.params.id,

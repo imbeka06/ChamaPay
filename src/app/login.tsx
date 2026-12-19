@@ -76,18 +76,13 @@ export default function LoginScreen() {
         <View style={styles.getStarted}>
           <Text style={styles.getStartedTitle}>New to ChamaPay?</Text>
           <Button
-            label="Join a group"
+            label="Create an account"
             variant="secondary"
-            onPress={() => router.push({ pathname: '/register', params: { role: 'member' } })}
-          />
-          <Button
-            label="Organise a group"
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/register', params: { role: 'admin' } })}
+            onPress={() => router.push('/register')}
           />
           <Text style={styles.getStartedHint}>
-            Join a group if your organiser gave you an invite code. Organise a group if you
-            want to create groups and events.
+            One account lets you join groups with an invite code, and organise your own
+            groups too.
           </Text>
         </View>
       ) : null}

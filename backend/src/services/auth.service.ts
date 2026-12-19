@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 
 import { config } from '../config';
 import { getDb, persist } from '../db/store';
-import type { Role, PublicUser, User } from '../types';
+import type { PublicUser, User } from '../types';
 
 /** Hash a password with a random salt using scrypt (no external dependency). */
 export function hashPassword(password: string): string {
@@ -24,20 +24,19 @@ export function verifyPassword(password: string, stored: string): boolean {
 
 export interface TokenPayload {
   sub: string;
-  role: string;
 }
 
 export function signToken(user: User): string {
-  return jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: '7d' });
+  return jwt.sign({ sub: user.id }, config.jwtSecret, { expiresIn: '7d' });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
     const payload = jwt.verify(token, config.jwtSecret);
     if (typeof payload === 'string' || !payload || typeof payload !== 'object') return null;
-    const { sub, role } = payload as { sub?: unknown; role?: unknown };
-    if (typeof sub !== 'string' || typeof role !== 'string') return null;
-    return { sub, role };
+    const { sub } = payload as { sub?: unknown };
+    if (typeof sub !== 'string') return null;
+    return { sub };
   } catch {
     return null;
   }
@@ -62,7 +61,6 @@ export interface CreateUserInput {
   name: string;
   phone: string;
   password: string;
-  role?: Role;
 }
 
 export function createUser(input: CreateUserInput): User {
@@ -71,7 +69,6 @@ export function createUser(input: CreateUserInput): User {
     id: `usr_${crypto.randomUUID()}`,
     name: input.name.trim(),
     phone: input.phone,
-    role: input.role ?? 'member',
     passwordHash: hashPassword(input.password),
   };
   db.users.push(user);

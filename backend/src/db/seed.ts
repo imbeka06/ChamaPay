@@ -16,14 +16,12 @@ export function seedDb(): {
       id: 'usr_admin_1',
       name: config.seed.adminName,
       phone: config.seed.adminPhone,
-      role: 'admin',
       passwordHash: hashPassword(config.seed.adminPassword),
     },
     {
       id: 'usr_member_1',
       name: config.seed.memberName,
       phone: config.seed.memberPhone,
-      role: 'member',
       passwordHash: hashPassword(config.seed.memberPassword),
     },
   ];

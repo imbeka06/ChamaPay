@@ -14,12 +14,14 @@ import { Button } from '@/components/common/Button';
 import { Screen } from '@/components/common/Screen';
 import { StateView } from '@/components/common/StateView';
 import { EventCard } from '@/components/events/EventCard';
+import { useSession } from '@/context/AuthContext';
 import { listEventOverviews, type EventOverview } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
-export default function AdminEvents() {
+export default function GroupsHomeScreen() {
+  const { session } = useSession();
   const [overviews, setOverviews] = useState<EventOverview[]>([]);
   const [state, setState] = useState<LoadState>('loading');
   const [refreshing, setRefreshing] = useState(false);
@@ -56,11 +58,20 @@ export default function AdminEvents() {
     setRefreshing(false);
   }, [load]);
 
+  const myId = session?.user.id;
+  const ordered = useMemo(() => {
+    const organised = overviews.filter((o) => o.event.createdBy === myId);
+    const joined = overviews.filter((o) => o.event.createdBy !== myId);
+    return [...organised, ...joined];
+  }, [overviews, myId]);
+
   const visible = useMemo(
     () =>
-      selectedId ? overviews.filter((overview) => overview.event.id === selectedId) : overviews,
-    [overviews, selectedId],
+      selectedId ? ordered.filter((overview) => overview.event.id === selectedId) : ordered,
+    [ordered, selectedId],
   );
+
+  const firstName = session?.user.name.split(' ')[0] ?? 'there';
 
   return (
     <Screen>
@@ -79,11 +90,20 @@ export default function AdminEvents() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={styles.heading}>Your groups</Text>
+            <Text style={styles.heading}>Hi {firstName} 👋</Text>
             <Text style={styles.subtitle}>
-              Groups you organise. Open one to see its ledger and invite code.
+              One account for everything: join groups with an invite code, and organise
+              your own groups.
             </Text>
-            {overviews.length > 1 ? (
+            <View style={styles.actions}>
+              <Button
+                label="Join with invite code"
+                variant="secondary"
+                onPress={() => router.push('/join')}
+              />
+              <Button label="Organise a new group" onPress={() => router.push('/event/new')} />
+            </View>
+            {ordered.length > 1 ? (
               <View style={styles.pickerBlock}>
                 <Text style={styles.pickerLabel}>Jump to a group</Text>
                 <ScrollView
@@ -103,7 +123,7 @@ export default function AdminEvents() {
                       All groups
                     </Text>
                   </Pressable>
-                  {overviews.map((overview) => {
+                  {ordered.map((overview) => {
                     const active = selectedId === overview.event.id;
                     return (
                       <Pressable
@@ -122,7 +142,9 @@ export default function AdminEvents() {
                 </ScrollView>
               </View>
             ) : null}
-            <Button label="New event" onPress={() => router.push('/event/new')} />
+            {ordered.length > 0 ? (
+              <Text style={styles.sectionTitle}>Your groups</Text>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -131,11 +153,19 @@ export default function AdminEvents() {
           ) : state === 'error' ? (
             <StateView kind="error" onRetry={retry} />
           ) : (
-            <StateView
-              kind="empty"
-              title="No groups yet"
-              message="Create your first group event to start collecting contributions."
-            />
+            <View style={styles.empty}>
+              <StateView
+                kind="empty"
+                title="No groups yet"
+                message="Join a group with an invite code, or create your first group event."
+              />
+              <Button label="Join with invite code" onPress={() => router.push('/join')} />
+              <Button
+                label="Organise a new group"
+                variant="secondary"
+                onPress={() => router.push('/event/new')}
+              />
+            </View>
           )
         }
       />
@@ -146,8 +176,9 @@ export default function AdminEvents() {
 const styles = StyleSheet.create({
   header: { marginBottom: spacing.lg, gap: spacing.sm },
   heading: { ...typography.title, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.sm },
-  pickerBlock: { gap: spacing.xs, marginBottom: spacing.sm },
+  subtitle: { ...typography.body, color: colors.textSecondary },
+  actions: { gap: spacing.sm, marginTop: spacing.xs },
+  pickerBlock: { gap: spacing.xs, marginTop: spacing.sm },
   pickerLabel: { ...typography.label, color: colors.textSecondary },
   pickerRow: { gap: spacing.sm, paddingRight: spacing.lg },
   chip: {
@@ -162,5 +193,11 @@ const styles = StyleSheet.create({
   chipActive: { borderColor: colors.primary, backgroundColor: colors.surfaceElevated },
   chipText: { ...typography.body, color: colors.textSecondary },
   chipTextActive: { color: colors.primary },
+  sectionTitle: {
+    ...typography.heading,
+    color: colors.textPrimary,
+    marginTop: spacing.sm,
+  },
   separator: { height: spacing.md },
+  empty: { gap: spacing.md },
 });

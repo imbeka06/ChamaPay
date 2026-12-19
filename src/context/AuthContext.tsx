@@ -9,7 +9,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 
-import type { Role, Session, User } from '@/domain/models';
+import type { Session, User } from '@/domain/models';
 import { setUnauthorizedHandler } from '@/services/api';
 import { authenticateAsync } from '@/services/biometric';
 import {
@@ -31,7 +31,6 @@ export interface AuthContextValue {
   isLoading: boolean;
   /** True when a session exists but is awaiting biometric unlock. */
   isLocked: boolean;
-  role: Role | null;
   signIn: (credentials: Credentials, enableBiometric?: boolean) => Promise<Session>;
   register: (input: RegistrationInput, enableBiometric?: boolean) => Promise<Session>;
   signOut: () => Promise<void>;
@@ -138,7 +137,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       session,
       isLoading,
       isLocked,
-      role: session?.user.role ?? null,
       signIn,
       register,
       signOut,

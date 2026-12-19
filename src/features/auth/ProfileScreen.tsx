@@ -111,10 +111,6 @@ export function ProfileScreen() {
           <Text style={styles.rowLabel}>Phone</Text>
           <Text style={styles.rowValue}>{maskPhone(user?.phone)}</Text>
         </View>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Role</Text>
-          <Text style={styles.rowValue}>{user?.role ?? '—'}</Text>
-        </View>
 
         {editing ? (
           <View style={styles.inlineForm}>

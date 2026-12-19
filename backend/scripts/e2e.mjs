@@ -112,20 +112,20 @@ try {
     method: 'POST',
     body: { phone: '0712 345 678', password: 'admin123' },
   });
-  check('admin login', admin.status === 200 && admin.data.user.role === 'admin');
+  check('seed account login', admin.status === 200 && Boolean(admin.data.token));
 
   const member = await call('/auth/login', {
     method: 'POST',
     body: { phone: '0723 456 789', password: 'member123' },
   });
-  check('member login', member.status === 200 && member.data.user.role === 'member');
+  check('second seed account login', member.status === 200 && Boolean(member.data.token));
 
   const phone = `2547${String(Date.now()).slice(-8)}`;
   const reg = await call('/auth/register', {
     method: 'POST',
     body: { name: 'E2E Member', phone, password: 'password123' },
   });
-  check('register creates a member', reg.status === 201 && reg.data.user.role === 'member');
+  check('register creates an account', reg.status === 201 && Boolean(reg.data.token));
   const newMember = reg.data.token;
 
   const dup = await call('/auth/register', {
@@ -298,7 +298,7 @@ try {
     token: newMember,
     body: { title: 'Nope' },
   });
-  check('members cannot edit events', forbiddenPatch.status === 403);
+  check('non-organisers cannot edit events', forbiddenPatch.status === 403);
 
   const pastDeadline = await call('/events', {
     method: 'POST',

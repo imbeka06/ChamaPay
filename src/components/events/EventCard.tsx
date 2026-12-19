@@ -3,12 +3,15 @@ import { ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ProgressBar } from '@/components/common/ProgressBar';
+import { useSession } from '@/context/AuthContext';
 import type { EventOverview } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
 import { formatKes } from '@/utils/format';
 
 export function EventCard({ overview }: { overview: EventOverview }) {
+  const { session } = useSession();
   const { event, summary } = overview;
+  const organises = Boolean(event.createdBy) && event.createdBy === session?.user.id;
 
   return (
     <Pressable
@@ -56,6 +59,7 @@ export function EventCard({ overview }: { overview: EventOverview }) {
 
       <View style={styles.metaRow}>
         <Text style={styles.meta}>
+          {organises ? 'You organise · ' : 'Joined · '}
           {summary.contributorCount} contributor{summary.contributorCount === 1 ? '' : 's'}
         </Text>
         <ChevronRight size={18} color={colors.textMuted} />

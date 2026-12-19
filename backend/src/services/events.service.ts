@@ -47,18 +47,21 @@ export function isEventMember(eventId: string, userId: string): boolean {
   return getDb().memberships.some((m) => m.eventId === eventId && m.userId === userId);
 }
 
-/** Admins manage only the events they created; legacy rows without an owner stay visible. */
-export function canAdminAccessEvent(event: Event, userId: string | undefined): boolean {
-  return !event.createdBy || event.createdBy === userId;
+/** A user organises the events they created (manage, invite, void, close). */
+export function canManageEvent(event: Event, userId: string | undefined): boolean {
+  return Boolean(userId) && event.createdBy === userId;
 }
 
-/** An admin sees the groups they organise; a member only sees events they joined. */
-export function listEventsForUser(userId: string, role: string): Event[] {
-  if (role === 'admin') {
-    return listEvents().filter((event) => canAdminAccessEvent(event, userId));
-  }
+/** A user can view an event they organise or one they joined. */
+export function canViewEvent(event: Event, userId: string | undefined): boolean {
+  if (!userId) return false;
+  return canManageEvent(event, userId) || isEventMember(event.id, userId);
+}
+
+/** Every account sees the groups it organises and the groups it joined. */
+export function listEventsForUser(userId: string): Event[] {
   const joined = new Set(listMemberships(userId).map((m) => m.eventId));
-  return listEvents().filter((event) => joined.has(event.id));
+  return listEvents().filter((event) => canManageEvent(event, userId) || joined.has(event.id));
 }
 
 export function findEventByInviteCode(code: string): Event | null {
@@ -178,14 +181,14 @@ export function deleteEvent(id: string): boolean {
 // --- Contributions ---
 
 /**
- * Members see masked contributor phones; admins see the raw number for
- * follow-up. Idempotent so already-masked values stay readable.
+ * The event organiser sees raw contributor phones for follow-up; other
+ * viewers see masked numbers. Idempotent so already-masked values stay readable.
  */
 export function publicContribution(
   contribution: Contribution,
-  role: string,
+  viewFullPhone: boolean,
 ): Contribution {
-  if (role === 'admin') return contribution;
+  if (viewFullPhone) return contribution;
   if (!contribution.phone) return contribution;
   return { ...contribution, phone: maskPhone(contribution.phone) };
 }

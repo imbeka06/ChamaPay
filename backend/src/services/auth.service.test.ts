@@ -14,7 +14,6 @@ const user: User = {
   id: 'usr_test',
   name: 'Test Member',
   phone: '254700000001',
-  role: 'member',
   passwordHash: 'unused',
 };
 
@@ -48,9 +47,9 @@ describe('public user shape', () => {
 });
 
 describe('tokens', () => {
-  it('round-trips the subject and role', () => {
-    const token = signToken({ ...user, role: 'admin' });
-    assert.deepEqual(verifyToken(token), { sub: 'usr_test', role: 'admin' });
+  it('round-trips the subject', () => {
+    const token = signToken(user);
+    assert.deepEqual(verifyToken(token), { sub: 'usr_test' });
   });
 
   it('rejects a tampered token', () => {

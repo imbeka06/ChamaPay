@@ -18,7 +18,7 @@ function SplashScreenController() {
 }
 
 function RootNavigator() {
-  const { session, role, isLoading } = useSession();
+  const { session, isLoading } = useSession();
 
   if (isLoading) return null;
 
@@ -36,11 +36,8 @@ function RootNavigator() {
           <Stack.Screen name="login" />
           <Stack.Screen name="register" />
         </Stack.Protected>
-        <Stack.Protected guard={!!session && role === 'member'}>
-          <Stack.Screen name="(member)" />
-        </Stack.Protected>
-        <Stack.Protected guard={!!session && role === 'admin'}>
-          <Stack.Screen name="(admin)" />
+        <Stack.Protected guard={!!session}>
+          <Stack.Screen name="(app)" />
         </Stack.Protected>
       </Stack>
     </>

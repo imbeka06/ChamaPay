@@ -16,6 +16,8 @@ import { ProgressBar } from '@/components/common/ProgressBar';
 import { StatCard } from '@/components/common/StatCard';
 import { StateView } from '@/components/common/StateView';
 import { ContributionListItem } from '@/components/contributions/ContributionListItem';
+import { useSession } from '@/context/AuthContext';
+import { eventClosedReason } from '@/domain/deadlines';
 import {
   deleteEvent,
   getEventOverview,
@@ -31,8 +33,9 @@ import { errorMessage } from '@/utils/errors';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'notfound';
 
-export default function ManageEventScreen() {
+export default function EventDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { session } = useSession();
   const [overview, setOverview] = useState<EventOverview | null>(null);
   const [state, setState] = useState<LoadState>(id ? 'loading' : 'notfound');
   const [copied, setCopied] = useState(false);
@@ -212,6 +215,9 @@ export default function ManageEventScreen() {
   }
 
   const { event, contributions, summary } = overview;
+  const isOrganiser = Boolean(event.createdBy) && event.createdBy === session?.user.id;
+  const closedReason = eventClosedReason(event);
+  const accepting = closedReason === null;
 
   return (
     <FlatList
@@ -220,8 +226,14 @@ export default function ManageEventScreen() {
       renderItem={({ item }) => (
         <ContributionListItem
           contribution={item}
+          onPress={
+            item.status === 'success'
+              ? () =>
+                  router.push({ pathname: '/receipt/[id]', params: { id: item.id } })
+              : undefined
+          }
           action={
-            item.status === 'reversed'
+            !isOrganiser || item.status === 'reversed'
               ? undefined
               : {
                   label: 'Void',
@@ -274,7 +286,29 @@ export default function ManageEventScreen() {
             </View>
           </View>
 
-          {event.inviteCode ? (
+          {event.organizerName ? (
+            <Text style={styles.organizer}>Organised by {event.organizerName}</Text>
+          ) : null}
+          {event.description ? (
+            <Text style={styles.organizer}>{event.description}</Text>
+          ) : null}
+
+          {accepting ? (
+            <Button
+              label="Contribute"
+              onPress={() =>
+                router.push({ pathname: '/event/[id]/contribute', params: { id: event.id } })
+              }
+            />
+          ) : (
+            <Text style={styles.closedNote}>
+              {closedReason === 'expired'
+                ? 'This event has passed its deadline.'
+                : 'This event is closed for contributions.'}
+            </Text>
+          )}
+
+          {isOrganiser && event.inviteCode ? (
             <PressableRow onPress={copyInvite}>
               <View style={styles.inviteLeft}>
                 <Text style={styles.inviteLabel}>Invite code</Text>
@@ -284,6 +318,7 @@ export default function ManageEventScreen() {
             </PressableRow>
           ) : null}
 
+          {isOrganiser ? (
           <View style={styles.actions}>
             <Button
               label="Record manual contribution"
@@ -319,6 +354,7 @@ export default function ManageEventScreen() {
               loading={busy === 'delete'}
             />
           </View>
+          ) : null}
 
           <Text style={styles.sectionTitle}>Contributions ({contributions.length})</Text>
         </View>
@@ -327,7 +363,7 @@ export default function ManageEventScreen() {
         <StateView
           kind="empty"
           title="No contributions yet"
-          message="Record a manual contribution or share the invite code."
+          message="Be the first to contribute to this event."
         />
       }
     />
@@ -372,6 +408,8 @@ const styles = StyleSheet.create({
   open: { borderColor: colors.success },
   closed: { borderColor: colors.border },
   stateText: { ...typography.label, textTransform: 'uppercase' },
+  organizer: { ...typography.caption, color: colors.textSecondary },
+  closedNote: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   summaryCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,

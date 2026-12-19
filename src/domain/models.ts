@@ -5,14 +5,11 @@
  * are whole-shilling, so we store `*Kes` as integer shillings.
  */
 
-export type Role = 'admin' | 'member';
-
 export interface User {
   id: string;
   name: string;
   /** Normalised E.164 (2547…) or omitted for privacy. */
   phone?: string;
-  role: Role;
 }
 
 export interface Session {
@@ -63,7 +60,7 @@ export interface Contribution {
   failureReason?: string;
   /** ISO-8601 provider confirmation timestamp. */
   paidAt?: string;
-  /** Admin who reversed the entry, and why. */
+  /** Organiser who reversed the entry, and why. */
   voidedBy?: string;
   voidReason?: string;
   /** ISO-8601 server timestamp. */
@@ -83,7 +80,7 @@ export interface Event {
   isOpen: boolean;
   /** Invite/join code for group members. */
   inviteCode?: string;
-  /** Admin who created the event. */
+  /** The user who organises the event. */
   createdBy?: string;
   createdAt: string;
 }

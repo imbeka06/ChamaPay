@@ -45,22 +45,22 @@ the Paystack webhook require `Authorization: Bearer <token>`.
 | Method | Path | Body | Returns |
 |--------|------|------|---------|
 | POST | `/auth/login` | `{ phone, password }` | `{ token, user }` |
-| POST | `/auth/register` | `{ name, phone, password }` | `{ token, user }` (201, member) |
+| POST | `/auth/register` | `{ name, phone, password }` | `{ token, user }` (201) |
 | PATCH | `/auth/me` | `{ name }` | `PublicUser` |
 | PATCH | `/auth/password` | `{ currentPassword, newPassword }` | `{ ok: true }` |
 
-Roles: `admin` | `member`. The role is issued server-side in the JWT (`sub`,
-`role` claims) and drives all authorization. Self-registration can only create
-members; admins are provisioned server-side. Passwords are at least 8 characters.
+Every account can do both: join groups with an invite code and organise its own
+groups. A user can manage an event only if they created it (`createdBy`).
+Passwords are at least 8 characters.
 
 ### Events
 | Method | Path | Auth | Body | Returns |
 |--------|------|------|------|---------|
-| GET | `/events` | any | — | `Event[]` — admin: all, member: joined only |
-| GET | `/events/:id` | member of it / admin | — | `Event` |
-| POST | `/events/join` | member | `{ inviteCode }` | `{ event, alreadyJoined }` |
-| POST | `/events` | admin | `{ title, description?, organizerName?, targetKes?, deadline? }` | `Event` (201) |
-| PATCH | `/events/:id` | admin | any of the create fields, `null` clears, plus `isOpen` | `Event` |
+| GET | `/events` | any | — | `Event[]` — organised by you + joined by you |
+| GET | `/events/:id` | organiser or member of it | — | `Event` |
+| POST | `/events/join` | any | `{ inviteCode }` | `{ event, alreadyJoined }` |
+| POST | `/events` | any | `{ title, description?, organizerName?, targetKes?, deadline? }` | `Event` (201) |
+| PATCH | `/events/:id` | organiser | any of the create fields, `null` clears, plus `isOpen` | `Event` |
 | DELETE | `/events/:id` | admin | — | `{ ok: true }` — removes its contributions and memberships |
 | GET | `/events/:id/contributions` | member of it / admin | — | `Contribution[]` (newest-first) |
 

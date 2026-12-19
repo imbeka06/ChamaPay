@@ -38,14 +38,13 @@ router.post('/login', (req, res) => {
   res.json({ token: signToken(user), user: toPublicUser(user) });
 });
 
-// POST /api/auth/register  { name, phone, password, role? } -> { token, user }
-// role is 'member' by default; 'admin' creates an organiser account.
+// POST /api/auth/register  { name, phone, password } -> { token, user }
+// One account can join groups with an invite code and organise its own groups.
 router.post('/register', (req, res) => {
-  const { name, phone, password, role } = (req.body ?? {}) as {
+  const { name, phone, password } = (req.body ?? {}) as {
     name?: unknown;
     phone?: unknown;
     password?: unknown;
-    role?: unknown;
   };
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -61,10 +60,6 @@ router.post('/register', (req, res) => {
     res.status(400).json({ error: 'Password must be at least 8 characters.' });
     return;
   }
-  if (role !== undefined && role !== 'admin' && role !== 'member') {
-    res.status(400).json({ error: 'role must be admin or member.' });
-    return;
-  }
   if (findUserByPhone(normalized)) {
     res.status(409).json({ error: 'An account with this phone already exists. Sign in instead.' });
     return;
@@ -74,7 +69,6 @@ router.post('/register', (req, res) => {
     name,
     phone: normalized,
     password,
-    role: role === 'admin' ? 'admin' : 'member',
   });
   res.status(201).json({ token: signToken(user), user: toPublicUser(user) });
 });

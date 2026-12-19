@@ -2,8 +2,8 @@ import { Router } from 'express';
 import type { Response } from 'express';
 
 import { isPaystackConfigured } from '../config';
-import { authenticate, requireRole, type AuthedRequest } from '../middleware/auth';
-import { getContribution } from '../services/events.service';
+import { authenticate, type AuthedRequest } from '../middleware/auth';
+import { canManageEvent, getContribution, getEvent } from '../services/events.service';
 import {
   handleWebhookEvent,
   initiatePayment,
@@ -16,8 +16,10 @@ import { PaystackError, verifyWebhookSignature } from '../services/paystack/pays
 
 const router = Router();
 
-function isOwnContribution(req: AuthedRequest, contributorId?: string): boolean {
-  return req.userRole === 'admin' || contributorId === req.userId;
+function isOwnContribution(req: AuthedRequest, contribution: { contributorId?: string; eventId: string }): boolean {
+  if (contribution.contributorId && contribution.contributorId === req.userId) return true;
+  const event = getEvent(contribution.eventId);
+  return Boolean(event) && canManageEvent(event as NonNullable<typeof event>, req.userId);
 }
 
 function sendPaymentError(res: Response, e: unknown): void {
@@ -54,7 +56,7 @@ router.post('/mpesa/initiate', authenticate, async (req: AuthedRequest, res) => 
     res.status(404).json({ error: 'Contribution not found.' });
     return;
   }
-  if (!isOwnContribution(req, contribution.contributorId)) {
+  if (!isOwnContribution(req, contribution)) {
     res.status(403).json({ error: 'This contribution belongs to another member.' });
     return;
   }
@@ -107,7 +109,7 @@ router.post('/mpesa/verify', authenticate, async (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Contribution not found.' });
     return;
   }
-  if (!isOwnContribution(req, contribution.contributorId)) {
+  if (!isOwnContribution(req, contribution)) {
     res.status(403).json({ error: 'This contribution belongs to another member.' });
     return;
   }
@@ -120,21 +122,29 @@ router.post('/mpesa/verify', authenticate, async (req: AuthedRequest, res) => {
   }
 });
 
-// POST /api/payments/mpesa/reconcile  (admin)  { eventId } -> summary
+// POST /api/payments/mpesa/reconcile  (organiser)  { eventId } -> summary
 router.post(
   '/mpesa/reconcile',
   authenticate,
-  requireRole('admin'),
   async (req: AuthedRequest, res) => {
-  const { eventId } = (req.body ?? {}) as { eventId?: unknown };
-  if (typeof eventId !== 'string') {
-    res.status(400).json({ error: 'eventId is required.' });
-    return;
-  }
+    const { eventId } = (req.body ?? {}) as { eventId?: unknown };
+    if (typeof eventId !== 'string') {
+      res.status(400).json({ error: 'eventId is required.' });
+      return;
+    }
+    const event = getEvent(eventId);
+    if (!event) {
+      res.status(404).json({ error: 'Event not found.' });
+      return;
+    }
+    if (!canManageEvent(event, req.userId)) {
+      res.status(403).json({ error: 'You can only check payments for events you organise.' });
+      return;
+    }
 
-  try {
-    const summary = await reconcileEvent(eventId);
-    res.json(summary);
+    try {
+      const summary = await reconcileEvent(eventId);
+      res.json(summary);
     } catch (e) {
       sendPaymentError(res, e);
     }

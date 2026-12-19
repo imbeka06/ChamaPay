@@ -1,11 +1,8 @@
-export type Role = 'admin' | 'member';
-
 export interface User {
   id: string;
   name: string;
   /** Normalised E.164 (2547…). */
   phone: string;
-  role: Role;
   passwordHash: string;
 }
 
@@ -59,7 +56,7 @@ export interface Event {
   deadline?: string;
   isOpen: boolean;
   inviteCode?: string;
-  /** Admin user who created the event; absent on legacy/seeded rows. */
+  /** The user who organises the event. */
   createdBy?: string;
   createdAt: string;
 }

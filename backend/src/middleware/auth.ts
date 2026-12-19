@@ -4,7 +4,6 @@ import { verifyToken } from '../services/auth.service';
 
 export interface AuthedRequest extends Request {
   userId?: string;
-  userRole?: string;
 }
 
 export function authenticate(req: AuthedRequest, res: Response, next: NextFunction): void {
@@ -19,17 +18,5 @@ export function authenticate(req: AuthedRequest, res: Response, next: NextFuncti
     return;
   }
   req.userId = payload.sub;
-  req.userRole = payload.role;
   next();
-}
-
-/** Guard a route so only the given role can proceed. */
-export function requireRole(role: 'admin') {
-  return (req: AuthedRequest, res: Response, next: NextFunction): void => {
-    if (req.userRole !== role) {
-      res.status(403).json({ error: 'Forbidden.' });
-      return;
-    }
-    next();
-  };
 }
