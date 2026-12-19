@@ -67,11 +67,20 @@ export interface Contribution {
   createdAt: string;
 }
 
+export type PayoutMethod = 'mpesa' | 'bank';
+
 export interface Event {
   id: string;
   title: string;
   description?: string;
   organizerName?: string;
+  /** Where the organiser collects the group's money. */
+  payoutMethod?: PayoutMethod;
+  /** Normalised 254… number for M-Pesa payouts. */
+  payoutMpesaPhone?: string;
+  payoutBankName?: string;
+  payoutBankAccountName?: string;
+  payoutBankAccountNumber?: string;
   /** Whole KES shillings; 0 / undefined = no target. */
   targetKes?: number;
   /** ISO-8601 deadline, optional. */

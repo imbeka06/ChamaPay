@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Fingerprint, Lock, ShieldCheck } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
@@ -50,14 +50,27 @@ export default function LoginScreen() {
     setError(null);
   };
 
-  const handleBiometricUnlock = async () => {
+  const handleBiometricUnlock = useCallback(async () => {
     if (unlocking) return;
     setUnlocking(true);
     setError(null);
     const ok = await unlockWithBiometric();
     if (!ok) setError('Could not unlock. Use your password instead.');
     setUnlocking(false);
-  };
+  }, [unlocking, unlockWithBiometric]);
+
+  // Ask for biometrics straight away on the lock screen so a returning user
+  // never has to type a password.
+  const autoPrompted = useRef(false);
+  useEffect(() => {
+    if (!isLocked || autoPrompted.current) return;
+    if (!biometric.supported || !biometric.enrolled) return;
+    autoPrompted.current = true;
+    const timer = setTimeout(() => {
+      void handleBiometricUnlock();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [isLocked, biometric, handleBiometricUnlock]);
 
   return (
     <Screen scroll>
@@ -96,7 +109,7 @@ export default function LoginScreen() {
           </Text>
           {biometric.supported && biometric.enrolled ? (
             <Button
-              label={`Unlock with ${biometric.authTypeLabel}`}
+              label="Unlock with biometrics"
               onPress={handleBiometricUnlock}
               loading={unlocking}
             />
@@ -138,9 +151,9 @@ export default function LoginScreen() {
           {biometric.supported && biometric.enrolled ? (
             <View style={styles.switchRow}>
               <View style={styles.switchTextWrap}>
-                <Text style={styles.switchTitle}>Enable {biometric.authTypeLabel} unlock</Text>
+                <Text style={styles.switchTitle}>Enable biometric unlock</Text>
                 <Text style={styles.switchSubtitle}>
-                  Unlock with your face or fingerprint next time.
+                  Use your face or fingerprint next time instead of your password.
                 </Text>
               </View>
               <Switch
@@ -163,11 +176,13 @@ export default function LoginScreen() {
         </View>
       )}
 
-      <View style={styles.demoBox}>
-        <Text style={styles.demoTitle}>Demo accounts (dev only)</Text>
-        <Text style={styles.demoText}>Admin — 0712 345 678 / admin123</Text>
-        <Text style={styles.demoText}>Member — 0723 456 789 / member123</Text>
-      </View>
+      {__DEV__ ? (
+        <View style={styles.demoBox}>
+          <Text style={styles.demoTitle}>Demo accounts (dev only)</Text>
+          <Text style={styles.demoText}>Admin — 0712 345 678 / admin123</Text>
+          <Text style={styles.demoText}>Member — 0723 456 789 / member123</Text>
+        </View>
+      ) : null}
     </Screen>
   );
 }

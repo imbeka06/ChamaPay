@@ -47,6 +47,8 @@ export interface Contribution {
   createdAt: string;
 }
 
+export type PayoutMethod = 'mpesa' | 'bank';
+
 export interface Event {
   id: string;
   title: string;
@@ -58,6 +60,13 @@ export interface Event {
   inviteCode?: string;
   /** The user who organises the event. */
   createdBy?: string;
+  /** Where the organiser collects the group's money. */
+  payoutMethod?: PayoutMethod;
+  /** Normalised 254… number for M-Pesa payouts. */
+  payoutMpesaPhone?: string;
+  payoutBankName?: string;
+  payoutBankAccountName?: string;
+  payoutBankAccountNumber?: string;
   createdAt: string;
 }
 

@@ -66,6 +66,11 @@ export default function EditEventScreen() {
           organizerName: event.organizerName,
           targetKes: event.targetKes,
           deadline: event.deadline,
+          payoutMethod: event.payoutMethod,
+          payoutMpesaPhone: event.payoutMpesaPhone,
+          payoutBankName: event.payoutBankName,
+          payoutBankAccountName: event.payoutBankAccountName,
+          payoutBankAccountNumber: event.payoutBankAccountNumber,
         }}
         submitLabel="Save changes"
         onSubmit={async (input) => {

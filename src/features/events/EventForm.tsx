@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
 import { TextField } from '@/components/common/TextField';
-import type { CreateEventInput } from '@/services/events';
+import { normalizeKenyanPhone } from '@/domain/validation';
+import type { CreateEventInput, PayoutMethod } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
 import { parseDeadlineInput } from '@/utils/date';
 import { errorMessage } from '@/utils/errors';
@@ -14,6 +15,11 @@ export interface EventFormInitial {
   organizerName?: string;
   targetKes?: number;
   deadline?: string;
+  payoutMethod?: PayoutMethod;
+  payoutMpesaPhone?: string;
+  payoutBankName?: string;
+  payoutBankAccountName?: string;
+  payoutBankAccountNumber?: string;
 }
 
 interface EventFormProps {
@@ -38,6 +44,17 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
     initial?.targetKes ? String(initial.targetKes) : '',
   );
   const [deadline, setDeadline] = useState(initialDeadline(initial?.deadline));
+  const [payoutMethod, setPayoutMethod] = useState<'' | PayoutMethod>(
+    initial?.payoutMethod ?? '',
+  );
+  const [payoutPhone, setPayoutPhone] = useState(initial?.payoutMpesaPhone ?? '');
+  const [bankName, setBankName] = useState(initial?.payoutBankName ?? '');
+  const [bankAccountName, setBankAccountName] = useState(
+    initial?.payoutBankAccountName ?? '',
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    initial?.payoutBankAccountNumber ?? '',
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -64,6 +81,15 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
       }
     }
 
+    if (payoutMethod === 'mpesa' && !normalizeKenyanPhone(payoutPhone)) {
+      next.payout = 'Enter a valid M-Pesa number (e.g. 0723 456 789).';
+    }
+    if (payoutMethod === 'bank') {
+      if (!bankName.trim() || !bankAccountName.trim() || !bankAccountNumber.trim()) {
+        next.payout = 'Enter the bank name, account name and account number.';
+      }
+    }
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -72,6 +98,31 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
     if (submitting) return;
     setFormError(null);
     if (!validate()) return;
+
+    const payoutFields =
+      payoutMethod === 'mpesa'
+        ? {
+            payoutMethod: 'mpesa' as const,
+            payoutMpesaPhone: normalizeKenyanPhone(payoutPhone),
+            payoutBankName: null,
+            payoutBankAccountName: null,
+            payoutBankAccountNumber: null,
+          }
+        : payoutMethod === 'bank'
+          ? {
+              payoutMethod: 'bank' as const,
+              payoutMpesaPhone: null,
+              payoutBankName: bankName.trim(),
+              payoutBankAccountName: bankAccountName.trim(),
+              payoutBankAccountNumber: bankAccountNumber.trim(),
+            }
+          : {
+              payoutMethod: null,
+              payoutMpesaPhone: null,
+              payoutBankName: null,
+              payoutBankAccountName: null,
+              payoutBankAccountNumber: null,
+            };
 
     setSubmitting(true);
     try {
@@ -84,6 +135,7 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
           deadline.trim() === ''
             ? undefined
             : (parseDeadlineInput(deadline) ?? undefined),
+        ...payoutFields,
       });
     } catch (error) {
       setFormError(errorMessage(error, 'Could not save the event. Try again.'));
@@ -143,6 +195,83 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
         autoCorrect={false}
       />
 
+      <View style={styles.payoutBlock}>
+        <Text style={styles.payoutTitle}>Where contributions go</Text>
+        <Text style={styles.payoutHint}>
+          Members will see these details. Money from M-Pesa prompts is paid out to
+          this destination after Paystack settles it.
+        </Text>
+        <View style={styles.methodRow}>
+          <MethodButton
+            label="M-Pesa number"
+            active={payoutMethod === 'mpesa'}
+            onPress={() => {
+              setPayoutMethod(payoutMethod === 'mpesa' ? '' : 'mpesa');
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+          />
+          <MethodButton
+            label="Bank account"
+            active={payoutMethod === 'bank'}
+            onPress={() => {
+              setPayoutMethod(payoutMethod === 'bank' ? '' : 'bank');
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+          />
+        </View>
+
+        {payoutMethod === 'mpesa' ? (
+          <TextField
+            label="M-Pesa number"
+            value={payoutPhone}
+            onChangeText={(value) => {
+              setPayoutPhone(value);
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+            error={errors.payout}
+            keyboardType="phone-pad"
+            placeholder="e.g. 0723 456 789"
+            autoComplete="tel"
+          />
+        ) : null}
+
+        {payoutMethod === 'bank' ? (
+          <>
+            <TextField
+              label="Bank name"
+              value={bankName}
+              onChangeText={(value) => {
+                setBankName(value);
+                setErrors((current) => ({ ...current, payout: '' }));
+              }}
+              placeholder="e.g. Equity Bank"
+              autoCapitalize="words"
+            />
+            <TextField
+              label="Account name"
+              value={bankAccountName}
+              onChangeText={(value) => {
+                setBankAccountName(value);
+                setErrors((current) => ({ ...current, payout: '' }));
+              }}
+              placeholder="e.g. Chama Group"
+              autoCapitalize="words"
+            />
+            <TextField
+              label="Account number"
+              value={bankAccountNumber}
+              onChangeText={(value) => {
+                setBankAccountNumber(value);
+                setErrors((current) => ({ ...current, payout: '' }));
+              }}
+              error={errors.payout}
+              placeholder="e.g. 0123456789"
+              keyboardType="number-pad"
+            />
+          </>
+        ) : null}
+      </View>
+
       {formError ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{formError}</Text>
@@ -154,8 +283,49 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
   );
 }
 
+function MethodButton({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.methodButton, active && styles.methodButtonActive]}
+    >
+      <Text style={[styles.methodButtonText, active && styles.methodButtonTextActive]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   form: { gap: spacing.lg },
+  payoutBlock: { gap: spacing.md },
+  payoutTitle: { ...typography.subheading, color: colors.textPrimary },
+  payoutHint: { ...typography.caption, color: colors.textSecondary },
+  methodRow: { flexDirection: 'row', gap: spacing.sm },
+  methodButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.inputBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  methodButtonActive: { borderColor: colors.primary, backgroundColor: colors.surface },
+  methodButtonText: { ...typography.bodyMedium, color: colors.textSecondary },
+  methodButtonTextActive: { color: colors.primary },
   errorBox: {
     borderWidth: 1,
     borderColor: colors.danger,

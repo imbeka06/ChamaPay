@@ -10,7 +10,6 @@ import * as LocalAuthentication from 'expo-local-authentication';
 export interface BiometricAvailability {
   supported: boolean;
   enrolled: boolean;
-  authTypeLabel?: string;
 }
 
 export async function getBiometricAvailability(): Promise<BiometricAvailability> {
@@ -18,21 +17,8 @@ export async function getBiometricAvailability(): Promise<BiometricAvailability>
     const hasHardware = await LocalAuthentication.hasHardwareAsync();
     if (!hasHardware) return { supported: false, enrolled: false };
 
-    const [enrolled, types] = await Promise.all([
-      LocalAuthentication.isEnrolledAsync(),
-      LocalAuthentication.supportedAuthenticationTypesAsync(),
-    ]);
-
-    const label =
-      types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)
-        ? 'Face ID'
-        : types.includes(LocalAuthentication.AuthenticationType.IRIS)
-          ? 'Iris'
-          : types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)
-            ? 'Fingerprint'
-            : 'Biometric';
-
-    return { supported: true, enrolled, authTypeLabel: label };
+    const enrolled = await LocalAuthentication.isEnrolledAsync();
+    return { supported: true, enrolled };
   } catch {
     return { supported: false, enrolled: false };
   }

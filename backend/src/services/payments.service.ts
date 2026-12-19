@@ -3,6 +3,7 @@ import {
   attachPaymentReference,
   findContributionByPaymentReference,
   getContribution,
+  listAllPaymentsToReconcile,
   listPaymentsToReconcile,
   setContributionStatus,
 } from './events.service';
@@ -317,11 +318,7 @@ export interface ReconcileSummary {
   errors: string[];
 }
 
-/** Admin sweep: re-query Paystack for every unsettled M-Pesa contribution. */
-export async function reconcileEvent(eventId: string): Promise<ReconcileSummary> {
-  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
-
-  const pending = listPaymentsToReconcile(eventId);
+async function sweep(contributions: Contribution[]): Promise<ReconcileSummary> {
   const summary: ReconcileSummary = {
     checked: 0,
     confirmed: 0,
@@ -330,7 +327,7 @@ export async function reconcileEvent(eventId: string): Promise<ReconcileSummary>
     errors: [],
   };
 
-  for (const contribution of pending) {
+  for (const contribution of contributions) {
     summary.checked += 1;
     try {
       const result = await verifyPayment(contribution);
@@ -345,6 +342,22 @@ export async function reconcileEvent(eventId: string): Promise<ReconcileSummary>
   }
 
   return summary;
+}
+
+/** Organiser sweep: re-query Paystack for every unsettled M-Pesa contribution on an event. */
+export async function reconcileEvent(eventId: string): Promise<ReconcileSummary> {
+  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
+  return sweep(listPaymentsToReconcile(eventId));
+}
+
+/**
+ * Server-side sweep for every unsettled M-Pesa contribution on all events.
+ * Runs on a timer so a paid contribution becomes 'success' even when the
+ * webhook is not registered and the member closed the payment screen.
+ */
+export async function reconcilePendingPayments(): Promise<ReconcileSummary> {
+  if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
+  return sweep(listAllPaymentsToReconcile());
 }
 
 export { PaystackNotConfiguredError };

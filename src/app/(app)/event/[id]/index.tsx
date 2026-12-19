@@ -293,6 +293,29 @@ export default function EventDetailsScreen() {
             <Text style={styles.organizer}>{event.description}</Text>
           ) : null}
 
+          {event.payoutMethod ? (
+            <View style={styles.payoutCard}>
+              <Text style={styles.payoutLabel}>Contributions go to</Text>
+              {event.payoutMethod === 'mpesa' ? (
+                <Text style={styles.payoutValue}>
+                  M-Pesa · {event.payoutMpesaPhone ?? '—'}
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.payoutValue}>
+                    {event.payoutBankName ?? 'Bank'}
+                  </Text>
+                  <Text style={styles.payoutDetail}>
+                    {event.payoutBankAccountName ?? '—'}
+                  </Text>
+                  <Text style={styles.payoutDetail}>
+                    A/C {event.payoutBankAccountNumber ?? '—'}
+                  </Text>
+                </>
+              )}
+            </View>
+          ) : null}
+
           {accepting ? (
             <Button
               label="Contribute"
@@ -424,6 +447,17 @@ const styles = StyleSheet.create({
   progressBlock: { gap: spacing.xs },
   progressLabel: { ...typography.caption, color: colors.textSecondary },
   statsRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  payoutCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    gap: 2,
+  },
+  payoutLabel: { ...typography.caption, color: colors.textSecondary },
+  payoutValue: { ...typography.bodyMedium, color: colors.textPrimary },
+  payoutDetail: { ...typography.caption, color: colors.textSecondary },
   inviteRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

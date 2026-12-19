@@ -140,10 +140,14 @@ Without a key the app still runs end to end: contributions are recorded as
 ## Security notes
 
 - No M-Pesa PIN is ever collected or stored; the official flow handles PIN entry.
-- Passwords are scrypt-hashed server-side; JWTs carry `sub` + `role` claims.
-- Admin actions are enforced server-side (`requireRole('admin')`), not just hidden.
+- Passwords are scrypt-hashed server-side; JWTs carry only the `sub` claim.
+- Organiser actions are enforced server-side by event ownership (`createdBy`).
 - Members only see events and contributions they joined, with contributor
-  phones masked in the ledger; admin views keep the full number.
+  phones masked in the ledger; organiser views keep the full number.
+- The demo account box on the login screen shows only in development builds
+  (`__DEV__`), never in a release APK or AAB.
+- Biometric unlock prompts automatically on the lock screen, so a returning user
+  does not need the password.
 - A payment is never marked successful by the client — only the server, after
   provider verification (webhook or re-query).
 - Provider secret keys live only in the backend `.env`, never in the mobile bundle.

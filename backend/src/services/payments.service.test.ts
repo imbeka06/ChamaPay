@@ -11,6 +11,7 @@ import {
 import {
   buildPaymentReference,
   handleWebhookEvent,
+  reconcilePendingPayments,
   verifyPayment,
 } from './payments.service';
 
@@ -266,5 +267,25 @@ describe('provider verification', () => {
     const outcome = handleWebhookEvent('charge.pending', { reference, status: 'pending' });
     assert.equal(outcome.status, 'ignored');
     assert.equal(getContribution(contributionId)?.status, 'initiated');
+  });
+
+  it('background sweep confirms a paid contribution without a webhook', async () => {
+    const { contributionId, reference } = seedPending();
+    stubVerify({
+      status: true,
+      data: {
+        reference,
+        status: 'success',
+        amount: 500000,
+        receipt_number: 'RCT-SWEEP-1',
+        paid_at: '2026-12-19T17:41:38.000Z',
+      },
+    });
+
+    const summary = await reconcilePendingPayments();
+    assert.equal(summary.checked, 1);
+    assert.equal(summary.confirmed, 1);
+    assert.equal(getContribution(contributionId)?.status, 'success');
+    assert.equal(getContribution(contributionId)?.mpesaReceipt, 'RCT-SWEEP-1');
   });
 });

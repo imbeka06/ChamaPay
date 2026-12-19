@@ -58,6 +58,53 @@ function validateEventFields(body: Record<string, unknown>): string | null {
   return null;
 }
 
+/** Parse the organiser's payout destination; paid money is collected there. */
+function parsePayout(
+  body: Record<string, unknown>,
+): { error: string } | { patch: UpdateEventInput } {
+  if (body.payoutMethod === undefined) return { patch: {} };
+  if (body.payoutMethod === null || body.payoutMethod === '') {
+    return {
+      patch: {
+        payoutMethod: null,
+        payoutMpesaPhone: null,
+        payoutBankName: null,
+        payoutBankAccountName: null,
+        payoutBankAccountNumber: null,
+      },
+    };
+  }
+  if (body.payoutMethod !== 'mpesa' && body.payoutMethod !== 'bank') {
+    return { error: 'payoutMethod must be mpesa or bank.' };
+  }
+  if (body.payoutMethod === 'mpesa') {
+    const phone = normalizeKenyanPhone(
+      typeof body.payoutMpesaPhone === 'string' ? body.payoutMpesaPhone : '',
+    );
+    if (!phone) return { error: 'Enter a valid M-Pesa number for payouts.' };
+    return { patch: { payoutMethod: 'mpesa', payoutMpesaPhone: phone } };
+  }
+  const bankName =
+    typeof body.payoutBankName === 'string' ? body.payoutBankName.trim() : '';
+  const accountName =
+    typeof body.payoutBankAccountName === 'string' ? body.payoutBankAccountName.trim() : '';
+  const accountNumber =
+    typeof body.payoutBankAccountNumber === 'string'
+      ? body.payoutBankAccountNumber.trim()
+      : '';
+  if (!bankName || !accountName || !accountNumber) {
+    return { error: 'Enter the bank name, account name and account number for payouts.' };
+  }
+  return {
+    patch: {
+      payoutMethod: 'bank',
+      payoutBankName: bankName,
+      payoutBankAccountName: accountName,
+      payoutBankAccountNumber: accountNumber,
+    },
+  };
+}
+
 // GET /api/events — the groups the user organises plus the groups they joined.
 router.get('/', (req: AuthedRequest, res) => {
   res.json(listEventsForUser(req.userId as string));
@@ -107,6 +154,11 @@ router.post('/', (req: AuthedRequest, res) => {
     res.status(400).json({ error: fieldError });
     return;
   }
+  const payout = parsePayout(body);
+  if ('error' in payout) {
+    res.status(400).json({ error: payout.error });
+    return;
+  }
 
   const event = createEvent({
     title: body.title,
@@ -115,6 +167,11 @@ router.post('/', (req: AuthedRequest, res) => {
     targetKes: typeof targetKes === 'number' ? targetKes : undefined,
     deadline: typeof deadline === 'string' ? (parseDeadline(deadline) ?? undefined) : undefined,
     createdBy: req.userId,
+    payoutMethod: payout.patch.payoutMethod,
+    payoutMpesaPhone: payout.patch.payoutMpesaPhone,
+    payoutBankName: payout.patch.payoutBankName,
+    payoutBankAccountName: payout.patch.payoutBankAccountName,
+    payoutBankAccountNumber: payout.patch.payoutBankAccountNumber,
   });
   res.status(201).json(event);
 });
@@ -137,8 +194,13 @@ router.patch('/:id', (req: AuthedRequest, res) => {
     res.status(400).json({ error: fieldError });
     return;
   }
+  const payout = parsePayout(body);
+  if ('error' in payout) {
+    res.status(400).json({ error: payout.error });
+    return;
+  }
 
-  const patch: UpdateEventInput = {};
+  const patch: UpdateEventInput = { ...payout.patch };
   if (body.title !== undefined) patch.title = String(body.title);
   if (body.description !== undefined) {
     patch.description = typeof body.description === 'string' ? body.description : null;

@@ -8,6 +8,7 @@ import type {
   Event,
   Membership,
   PaymentStatus,
+  PayoutMethod,
 } from '../types';
 
 // --- Events ---
@@ -98,6 +99,11 @@ export interface CreateEventInput {
   targetKes?: number;
   deadline?: string;
   createdBy?: string;
+  payoutMethod?: PayoutMethod | null;
+  payoutMpesaPhone?: string | null;
+  payoutBankName?: string | null;
+  payoutBankAccountName?: string | null;
+  payoutBankAccountNumber?: string | null;
 }
 
 function generateInviteCode(): string {
@@ -121,6 +127,7 @@ export function createEvent(input: CreateEventInput): Event {
     isOpen: true,
     inviteCode: generateInviteCode(),
     createdBy: input.createdBy,
+    ...payoutFields(input),
     createdAt: new Date().toISOString(),
   };
   db.events.unshift(event);
@@ -135,6 +142,32 @@ export interface UpdateEventInput {
   targetKes?: number | null;
   deadline?: string | null;
   isOpen?: boolean;
+  payoutMethod?: PayoutMethod | null;
+  payoutMpesaPhone?: string | null;
+  payoutBankName?: string | null;
+  payoutBankAccountName?: string | null;
+  payoutBankAccountNumber?: string | null;
+}
+
+/** Normalise the organiser's payout fields; unrelated fields are dropped. */
+export function payoutFields(input: CreateEventInput): Partial<Event> {
+  if (input.payoutMethod === 'mpesa' && input.payoutMpesaPhone) {
+    return { payoutMethod: 'mpesa', payoutMpesaPhone: input.payoutMpesaPhone };
+  }
+  if (
+    input.payoutMethod === 'bank' &&
+    input.payoutBankName &&
+    input.payoutBankAccountName &&
+    input.payoutBankAccountNumber
+  ) {
+    return {
+      payoutMethod: 'bank',
+      payoutBankName: input.payoutBankName,
+      payoutBankAccountName: input.payoutBankAccountName,
+      payoutBankAccountNumber: input.payoutBankAccountNumber,
+    };
+  }
+  return {};
 }
 
 /** Partial update. `null` clears an optional field; omitted fields are untouched. */
@@ -156,6 +189,21 @@ export function updateEvent(id: string, input: UpdateEventInput): Event | null {
     event.deadline = input.deadline || undefined;
   }
   if (input.isOpen !== undefined) event.isOpen = input.isOpen;
+  if (input.payoutMethod !== undefined) {
+    event.payoutMethod = input.payoutMethod ?? undefined;
+    event.payoutMpesaPhone = input.payoutMethod === 'mpesa'
+      ? (input.payoutMpesaPhone ?? undefined)
+      : undefined;
+    event.payoutBankName = input.payoutMethod === 'bank'
+      ? (input.payoutBankName ?? undefined)
+      : undefined;
+    event.payoutBankAccountName = input.payoutMethod === 'bank'
+      ? (input.payoutBankAccountName ?? undefined)
+      : undefined;
+    event.payoutBankAccountNumber = input.payoutMethod === 'bank'
+      ? (input.payoutBankAccountNumber ?? undefined)
+      : undefined;
+  }
 
   persist();
   return event;
@@ -324,11 +372,19 @@ export function attachPaymentReference(
 
 /** Contributions whose provider outcome is not final yet. */
 export function listPaymentsToReconcile(eventId: string): Contribution[] {
-  return listContributions(eventId).filter(
-    (c) =>
-      c.method === 'mpesa' &&
-      Boolean(c.paymentReference) &&
-      (c.status === 'pending' || c.status === 'initiated' || c.status === 'processing'),
+  return listContributions(eventId).filter(isAwaitingProvider);
+}
+
+/** Every unsettled M-Pesa contribution in the store, for the background sweep. */
+export function listAllPaymentsToReconcile(): Contribution[] {
+  return getDb().contributions.filter(isAwaitingProvider);
+}
+
+function isAwaitingProvider(c: Contribution): boolean {
+  return (
+    c.method === 'mpesa' &&
+    Boolean(c.paymentReference) &&
+    (c.status === 'pending' || c.status === 'initiated' || c.status === 'processing')
   );
 }
 

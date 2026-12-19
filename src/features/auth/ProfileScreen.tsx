@@ -33,13 +33,11 @@ export function ProfileScreen() {
   const [passwordSaved, setPasswordSaved] = useState(false);
 
   const [biometricSupported, setBiometricSupported] = useState(false);
-  const [biometricLabel, setBiometricLabel] = useState('biometric');
   const [biometricOn, setBiometricOn] = useState(false);
 
   useEffect(() => {
     getBiometricAvailability().then((availability) => {
       setBiometricSupported(availability.supported && availability.enrolled);
-      if (availability.authTypeLabel) setBiometricLabel(availability.authTypeLabel);
     });
     isBiometricEnabled().then(setBiometricOn);
   }, []);
@@ -88,7 +86,7 @@ export function ProfileScreen() {
 
   const toggleBiometric = async (value: boolean) => {
     if (value) {
-      const ok = await authenticateAsync(`Enable ${biometricLabel} unlock`);
+      const ok = await authenticateAsync('Enable biometric unlock');
       if (!ok) return;
       await setBiometricEnabled(true);
       setBiometricOn(true);
@@ -156,9 +154,10 @@ export function ProfileScreen() {
         {biometricSupported ? (
           <View style={styles.switchRow}>
             <View style={styles.switchText}>
-              <Text style={styles.switchTitle}>{biometricLabel} unlock</Text>
+              <Text style={styles.switchTitle}>Biometric unlock</Text>
               <Text style={styles.switchSubtitle}>
-                Unlock ChamaPay with your device biometrics.
+                Next time, open ChamaPay with your fingerprint or face instead of your
+                password.
               </Text>
             </View>
             <Switch

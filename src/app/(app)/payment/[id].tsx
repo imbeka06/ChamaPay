@@ -81,6 +81,21 @@ export default function PaymentStatusScreen() {
     }, [load]),
   );
 
+  // Check the provider once as soon as the screen opens: a payment that was
+  // already approved must show as confirmed without waiting for a tap or poll.
+  const checkedOnOpen = useRef(false);
+  useEffect(() => {
+    if (checkedOnOpen.current) return;
+    if (!configured || !contribution) return;
+    if (!isAwaitingPayment(contribution.status)) return;
+    if (!contribution.paymentReference) return;
+    checkedOnOpen.current = true;
+    const timer = setTimeout(() => {
+      void verify();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [configured, contribution, verify]);
+
   // Poll only while the provider outcome is still unknown.
   useEffect(() => {
     if (!configured || !contribution) return;

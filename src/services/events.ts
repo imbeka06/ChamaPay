@@ -87,7 +87,17 @@ export async function recordContribution(
   });
 }
 
-export interface CreateEventInput {
+export type PayoutMethod = 'mpesa' | 'bank';
+
+export interface PayoutInput {
+  payoutMethod?: PayoutMethod | null;
+  payoutMpesaPhone?: string | null;
+  payoutBankName?: string | null;
+  payoutBankAccountName?: string | null;
+  payoutBankAccountNumber?: string | null;
+}
+
+export interface CreateEventInput extends PayoutInput {
   title: string;
   description?: string;
   organizerName?: string;
@@ -99,7 +109,7 @@ export async function createEvent(input: CreateEventInput): Promise<Event> {
   return api<Event>('/events', { method: 'POST', body: input });
 }
 
-export interface UpdateEventInput {
+export interface UpdateEventInput extends PayoutInput {
   title?: string;
   description?: string;
   organizerName?: string;

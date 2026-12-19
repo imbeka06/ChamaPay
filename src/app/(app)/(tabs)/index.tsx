@@ -1,10 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
@@ -19,6 +19,11 @@ import { listEventOverviews, type EventOverview } from '@/services/events';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type LoadState = 'loading' | 'ready' | 'error';
+
+interface GroupSection {
+  title: string;
+  data: EventOverview[];
+}
 
 export default function GroupsHomeScreen() {
   const { session } = useSession();
@@ -65,21 +70,37 @@ export default function GroupsHomeScreen() {
     return [...organised, ...joined];
   }, [overviews, myId]);
 
-  const visible = useMemo(
-    () =>
-      selectedId ? ordered.filter((overview) => overview.event.id === selectedId) : ordered,
-    [ordered, selectedId],
-  );
+  // Organised and joined groups live in separate sections so a member always
+  // knows which groups they created and which ones they only joined.
+  const sections = useMemo<GroupSection[]>(() => {
+    if (selectedId) {
+      const one = ordered.find((o) => o.event.id === selectedId);
+      return one ? [{ title: '', data: [one] }] : [];
+    }
+    const organised = ordered.filter((o) => o.event.createdBy === myId);
+    const joined = ordered.filter((o) => o.event.createdBy !== myId);
+    const result: GroupSection[] = [];
+    if (organised.length) result.push({ title: 'Groups you organise', data: organised });
+    if (joined.length) result.push({ title: 'Groups you joined', data: joined });
+    return result;
+  }, [ordered, selectedId, myId]);
 
   const firstName = session?.user.name.split(' ')[0] ?? 'there';
 
   return (
     <Screen>
-      <FlatList
-        data={visible}
+      <SectionList
+        sections={sections}
         keyExtractor={(overview) => overview.event.id}
         renderItem={({ item }) => <EventCard overview={item} />}
+        renderSectionHeader={({ section }) =>
+          section.title ? (
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+          ) : null
+        }
+        stickySectionHeadersEnabled={false}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
+        SectionSeparatorComponent={() => <View style={styles.sectionSeparator} />}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -142,9 +163,6 @@ export default function GroupsHomeScreen() {
                 </ScrollView>
               </View>
             ) : null}
-            {ordered.length > 0 ? (
-              <Text style={styles.sectionTitle}>Your groups</Text>
-            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -197,7 +215,9 @@ const styles = StyleSheet.create({
     ...typography.heading,
     color: colors.textPrimary,
     marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
+  sectionSeparator: { height: spacing.md },
   separator: { height: spacing.md },
   empty: { gap: spacing.md },
 });

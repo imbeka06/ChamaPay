@@ -21,9 +21,19 @@ function readPort(name: string, fallback: number): number {
   return raw && Number.isInteger(port) && port > 0 && port < 65_536 ? port : fallback;
 }
 
+/** Production must never fall back to the public dev secret. */
+function readJwtSecret(): string {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be set in production.');
+  }
+  return 'dev-secret-change-me';
+}
+
 export const config = {
   port: readPort('PORT', 4000),
-  jwtSecret: read('JWT_SECRET', 'dev-secret-change-me'),
+  jwtSecret: readJwtSecret(),
 
   /** Comma-separated allowlist. '*' keeps the permissive dev default. */
   corsOrigins: readList('CORS_ORIGINS', '*'),

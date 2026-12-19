@@ -59,7 +59,7 @@ Passwords are at least 8 characters.
 | GET | `/events` | any | — | `Event[]` — organised by you + joined by you |
 | GET | `/events/:id` | organiser or member of it | — | `Event` |
 | POST | `/events/join` | any | `{ inviteCode }` | `{ event, alreadyJoined }` |
-| POST | `/events` | any | `{ title, description?, organizerName?, targetKes?, deadline? }` | `Event` (201) |
+| POST | `/events` | any | `{ title, description?, organizerName?, targetKes?, deadline?, payoutMethod?, payoutMpesaPhone?, payoutBankName?, payoutBankAccountName?, payoutBankAccountNumber? }` | `Event` (201) |
 | PATCH | `/events/:id` | organiser | any of the create fields, `null` clears, plus `isOpen` | `Event` |
 | DELETE | `/events/:id` | admin | — | `{ ok: true }` — removes its contributions and memberships |
 | GET | `/events/:id/contributions` | member of it / admin | — | `Contribution[]` (newest-first) |
@@ -91,7 +91,16 @@ removes it from collected totals.
 
 Payment status model: `pending → initiated → processing → success` (or
 `failed` / `cancelled` / `reversed`). The client never marks a payment
-successful; only the server does, after Paystack confirms it.
+successful; only the server does, after Paystack confirms it. A background
+sweep re-queries Paystack every 20 seconds for every unsettled M-Pesa
+contribution, so a paid charge becomes `success` even when the webhook is not
+registered.
+
+**Payout details.** The organiser can store an M-Pesa number or bank account on
+the event (`payoutMethod` and the matching `payout*` fields). Members see it on
+the event screen. Paystack STK push still settles into the Paystack merchant
+account that owns `PAYSTACK_SECRET_KEY`; paying out to the organiser's own
+number or account needs Paystack Transfers (Kenya) or subaccount splits.
 
 **Webhook safety**
 
@@ -126,10 +135,12 @@ pending contributions without charging.
 ## Security notes
 
 - No M-Pesa PIN is ever collected or stored; the official STK flow handles it.
-- Passwords are scrypt-hashed server-side; JWTs carry `sub` + `role` claims.
-- Admin actions are enforced server-side (`requireRole('admin')`), not just hidden.
+- Passwords are scrypt-hashed server-side; JWTs carry only the `sub` claim.
+- Organiser actions are enforced server-side by event ownership (`createdBy`).
+- Every protected route checks the token and that the user still exists.
 - Members can only read events and contributions they joined, and see
-  contributor phone numbers masked; only admins see the full number.
+  contributor phone numbers masked; only the organiser sees the full number.
+- `NODE_ENV=production` refuses to start without a real `JWT_SECRET`.
 - Provider secret keys live only in the backend `.env`, never in the mobile bundle.
 - Helmet, a CORS allowlist (`CORS_ORIGINS`) and auth rate limiting are enabled;
   requests are logged without bodies.

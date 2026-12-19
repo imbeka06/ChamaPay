@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { verifyToken } from '../services/auth.service';
+import { getUser, verifyToken } from '../services/auth.service';
 
 export interface AuthedRequest extends Request {
   userId?: string;
@@ -13,7 +13,8 @@ export function authenticate(req: AuthedRequest, res: Response, next: NextFuncti
     return;
   }
   const payload = verifyToken(header.slice(7));
-  if (!payload) {
+  // A valid token for a user that no longer exists must not open any door.
+  if (!payload || !getUser(payload.sub)) {
     res.status(401).json({ error: 'Invalid or expired token.' });
     return;
   }
