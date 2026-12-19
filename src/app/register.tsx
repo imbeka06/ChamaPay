@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Lock, ShieldCheck, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,8 +14,9 @@ type RoleChoice = 'member' | 'admin';
 
 export default function RegisterScreen() {
   const { register } = useSession();
+  const params = useLocalSearchParams<{ role?: string }>();
 
-  const [role, setRole] = useState<RoleChoice>('member');
+  const [role, setRole] = useState<RoleChoice>(params.role === 'admin' ? 'admin' : 'member');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -51,7 +52,7 @@ export default function RegisterScreen() {
       </View>
 
       <View style={styles.form}>
-        <Text style={styles.sectionLabel}>I want to</Text>
+        <Text style={styles.sectionLabel}>I want to (tap to choose)</Text>
         <View style={styles.roleRow}>
           <Pressable
             accessibilityRole="radio"

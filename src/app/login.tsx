@@ -62,10 +62,29 @@ export default function LoginScreen() {
         <Text style={styles.wordmark}>ChamaPay</Text>
         <Text style={styles.tagline}>Group contributions, made trustworthy.</Text>
         <Text style={styles.roleHint}>
-          Sign in with the phone number and password of your account. Organisers (admin)
-          create groups and events; members join a group with its invite code.
+          Sign in with the phone number and password of your account.
         </Text>
       </View>
+
+      {!isLocked ? (
+        <View style={styles.getStarted}>
+          <Text style={styles.getStartedTitle}>New to ChamaPay?</Text>
+          <Button
+            label="Join a group"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/register', params: { role: 'member' } })}
+          />
+          <Button
+            label="Organise a group"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/register', params: { role: 'admin' } })}
+          />
+          <Text style={styles.getStartedHint}>
+            Join a group if your organiser gave you an invite code. Organise a group if you
+            want to create groups and events.
+          </Text>
+        </View>
+      ) : null}
 
       {isLocked ? (
         <View style={styles.lockedCard}>
@@ -135,11 +154,6 @@ export default function LoginScreen() {
           ) : null}
 
           <Button label="Sign in" onPress={handleSignIn} loading={submitting} />
-          <Button
-            label="New here? Create an account"
-            variant="ghost"
-            onPress={() => router.push('/register')}
-          />
         </View>
       )}
 
@@ -168,6 +182,13 @@ const styles = StyleSheet.create({
   wordmark: { ...typography.display, color: colors.textPrimary },
   tagline: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
   roleHint: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
+
+  getStarted: {
+    gap: spacing.sm,
+    marginBottom: spacing.xxl,
+  },
+  getStartedTitle: { ...typography.subheading, color: colors.textPrimary, marginBottom: spacing.xs },
+  getStartedHint: { ...typography.caption, color: colors.textSecondary, textAlign: 'center' },
 
   form: { gap: spacing.lg },
 
