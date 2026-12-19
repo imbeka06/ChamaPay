@@ -17,6 +17,9 @@ export interface EventFormInitial {
   deadline?: string;
   payoutMethod?: PayoutMethod;
   payoutMpesaPhone?: string;
+  payoutPaybillNumber?: string;
+  payoutPaybillAccount?: string;
+  payoutTillNumber?: string;
   payoutBankName?: string;
   payoutBankAccountName?: string;
   payoutBankAccountNumber?: string;
@@ -48,6 +51,9 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
     initial?.payoutMethod ?? '',
   );
   const [payoutPhone, setPayoutPhone] = useState(initial?.payoutMpesaPhone ?? '');
+  const [paybillNumber, setPaybillNumber] = useState(initial?.payoutPaybillNumber ?? '');
+  const [paybillAccount, setPaybillAccount] = useState(initial?.payoutPaybillAccount ?? '');
+  const [tillNumber, setTillNumber] = useState(initial?.payoutTillNumber ?? '');
   const [bankName, setBankName] = useState(initial?.payoutBankName ?? '');
   const [bankAccountName, setBankAccountName] = useState(
     initial?.payoutBankAccountName ?? '',
@@ -84,6 +90,12 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
     if (payoutMethod === 'mpesa' && !normalizeKenyanPhone(payoutPhone)) {
       next.payout = 'Enter a valid M-Pesa number (e.g. 0723 456 789).';
     }
+    if (payoutMethod === 'paybill' && !/^\d{4,12}$/.test(paybillNumber.replace(/\D/g, ''))) {
+      next.payout = 'Enter a valid M-Pesa Paybill number.';
+    }
+    if (payoutMethod === 'till' && !/^\d{4,12}$/.test(tillNumber.replace(/\D/g, ''))) {
+      next.payout = 'Enter a valid M-Pesa Till number.';
+    }
     if (payoutMethod === 'bank') {
       if (!bankName.trim() || !bankAccountName.trim() || !bankAccountNumber.trim()) {
         next.payout = 'Enter the bank name, account name and account number.';
@@ -99,30 +111,44 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
     setFormError(null);
     if (!validate()) return;
 
+    const emptyPayout = {
+      payoutMpesaPhone: null,
+      payoutPaybillNumber: null,
+      payoutPaybillAccount: null,
+      payoutTillNumber: null,
+      payoutBankName: null,
+      payoutBankAccountName: null,
+      payoutBankAccountNumber: null,
+    };
     const payoutFields =
       payoutMethod === 'mpesa'
         ? {
+            ...emptyPayout,
             payoutMethod: 'mpesa' as const,
             payoutMpesaPhone: normalizeKenyanPhone(payoutPhone),
-            payoutBankName: null,
-            payoutBankAccountName: null,
-            payoutBankAccountNumber: null,
           }
-        : payoutMethod === 'bank'
+        : payoutMethod === 'paybill'
           ? {
-              payoutMethod: 'bank' as const,
-              payoutMpesaPhone: null,
-              payoutBankName: bankName.trim(),
-              payoutBankAccountName: bankAccountName.trim(),
-              payoutBankAccountNumber: bankAccountNumber.trim(),
+              ...emptyPayout,
+              payoutMethod: 'paybill' as const,
+              payoutPaybillNumber: paybillNumber.replace(/\D/g, ''),
+              payoutPaybillAccount: paybillAccount.trim() || null,
             }
-          : {
-              payoutMethod: null,
-              payoutMpesaPhone: null,
-              payoutBankName: null,
-              payoutBankAccountName: null,
-              payoutBankAccountNumber: null,
-            };
+          : payoutMethod === 'till'
+            ? {
+                ...emptyPayout,
+                payoutMethod: 'till' as const,
+                payoutTillNumber: tillNumber.replace(/\D/g, ''),
+              }
+            : payoutMethod === 'bank'
+              ? {
+                  ...emptyPayout,
+                  payoutMethod: 'bank' as const,
+                  payoutBankName: bankName.trim(),
+                  payoutBankAccountName: bankAccountName.trim(),
+                  payoutBankAccountNumber: bankAccountNumber.trim(),
+                }
+              : { ...emptyPayout, payoutMethod: null };
 
     setSubmitting(true);
     try {
@@ -198,8 +224,8 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
       <View style={styles.payoutBlock}>
         <Text style={styles.payoutTitle}>Where contributions go</Text>
         <Text style={styles.payoutHint}>
-          Members will see these details. Money from M-Pesa prompts is paid out to
-          this destination after Paystack settles it.
+          Members will see these details. When a member pays, the money goes from
+          Paystack to this destination automatically.
         </Text>
         <View style={styles.methodRow}>
           <MethodButton
@@ -207,6 +233,24 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
             active={payoutMethod === 'mpesa'}
             onPress={() => {
               setPayoutMethod(payoutMethod === 'mpesa' ? '' : 'mpesa');
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+          />
+          <MethodButton
+            label="Paybill"
+            active={payoutMethod === 'paybill'}
+            onPress={() => {
+              setPayoutMethod(payoutMethod === 'paybill' ? '' : 'paybill');
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+          />
+        </View>
+        <View style={styles.methodRow}>
+          <MethodButton
+            label="Till"
+            active={payoutMethod === 'till'}
+            onPress={() => {
+              setPayoutMethod(payoutMethod === 'till' ? '' : 'till');
               setErrors((current) => ({ ...current, payout: '' }));
             }}
           />
@@ -232,6 +276,44 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
             keyboardType="phone-pad"
             placeholder="e.g. 0723 456 789"
             autoComplete="tel"
+          />
+        ) : null}
+
+        {payoutMethod === 'paybill' ? (
+          <>
+            <TextField
+              label="Paybill number"
+              value={paybillNumber}
+              onChangeText={(value) => {
+                setPaybillNumber(value);
+                setErrors((current) => ({ ...current, payout: '' }));
+              }}
+              error={errors.payout}
+              keyboardType="number-pad"
+              placeholder="e.g. 522522"
+            />
+            <TextField
+              label="Paybill account number"
+              value={paybillAccount}
+              onChangeText={setPaybillAccount}
+              placeholder="Optional, e.g. 1234567"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </>
+        ) : null}
+
+        {payoutMethod === 'till' ? (
+          <TextField
+            label="Till number"
+            value={tillNumber}
+            onChangeText={(value) => {
+              setTillNumber(value);
+              setErrors((current) => ({ ...current, payout: '' }));
+            }}
+            error={errors.payout}
+            keyboardType="number-pad"
+            placeholder="e.g. 5123456"
           />
         ) : null}
 

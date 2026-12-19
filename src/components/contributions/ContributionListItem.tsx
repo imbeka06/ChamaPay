@@ -43,6 +43,17 @@ export function ContributionListItem({
             {contribution.failureReason}
           </Text>
         ) : null}
+        {payoutLine(contribution) ? (
+          <Text
+            style={[
+              styles.payoutNote,
+              contribution.payoutStatus === 'failed' && styles.payoutFailed,
+            ]}
+            numberOfLines={3}
+          >
+            {payoutLine(contribution)}
+          </Text>
+        ) : null}
         {action ? (
           <Pressable
             accessibilityRole="button"
@@ -73,6 +84,25 @@ export function ContributionListItem({
   );
 }
 
+function payoutLine(contribution: Contribution): string | null {
+  if (contribution.status !== 'success' || contribution.isManual) return null;
+  if (contribution.method !== 'mpesa') return null;
+  if (!contribution.payoutStatus) return null;
+  switch (contribution.payoutStatus) {
+    case 'success':
+      return 'Payout sent to organiser';
+    case 'processing':
+      return 'Payout sending to organiser…';
+    case 'pending':
+    case 'awaiting_details':
+      return 'Payout waiting for the organiser’s payout details';
+    case 'failed':
+      return `Payout failed${contribution.payoutFailureReason ? `: ${contribution.payoutFailureReason}` : ''}`;
+    default:
+      return null;
+  }
+}
+
 const styles = StyleSheet.create({
   item: {
     backgroundColor: colors.surface,
@@ -97,6 +127,8 @@ const styles = StyleSheet.create({
   },
   detail: { ...typography.caption, color: colors.textSecondary },
   reason: { ...typography.caption, color: colors.danger },
+  payoutNote: { ...typography.caption, color: colors.success },
+  payoutFailed: { color: colors.danger },
   action: { alignSelf: 'flex-start', marginTop: spacing.xs },
   actionLabel: { ...typography.label, color: colors.danger },
   right: { alignItems: 'flex-end', gap: spacing.xs },

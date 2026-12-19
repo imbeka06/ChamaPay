@@ -3,6 +3,7 @@ import { config, isPaystackConfigured } from './config';
 import { seedDb } from './db/seed';
 import { initStore } from './db/store';
 import { reconcilePendingPayments } from './services/payments.service';
+import { reconcilePayouts } from './services/payouts.service';
 
 initStore(seedDb);
 
@@ -28,6 +29,23 @@ if (isPaystackConfigured()) {
       })
       .catch(() => {
         /* provider unreachable: try again on the next sweep */
+      })
+      .finally(() => {
+        // Send or check automatic payouts to organisers.
+        reconcilePayouts()
+          .then((payouts) => {
+            if (payouts.paid || payouts.failed) {
+              console.log(
+                `Payout sweep: ${payouts.paid} sent, ${payouts.processing} processing, ${payouts.failed} failed`,
+              );
+            }
+            if (payouts.errors.length) {
+              console.log(`Payout sweep errors: ${payouts.errors.join('; ')}`);
+            }
+          })
+          .catch(() => {
+            /* provider unreachable: try again on the next sweep */
+          });
       });
   };
   const first = setTimeout(sweep, 3_000) as unknown as { unref(): void };

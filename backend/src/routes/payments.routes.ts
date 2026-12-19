@@ -12,6 +12,7 @@ import {
   reconcileEvent,
   verifyPayment,
 } from '../services/payments.service';
+import { handleTransferWebhook } from '../services/payouts.service';
 import { PaystackError, verifyWebhookSignature } from '../services/paystack/paystack';
 
 const router = Router();
@@ -91,7 +92,9 @@ router.post('/mpesa/webhook', (req, res) => {
     return;
   }
 
-  const outcome = handleWebhookEvent(event, data);
+  const outcome = event.startsWith('transfer.')
+    ? handleTransferWebhook(event, data)
+    : handleWebhookEvent(event, data);
   // Always 200 once the signature is valid so Paystack stops retrying.
   res.json({ status: true, outcome });
 });

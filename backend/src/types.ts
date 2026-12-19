@@ -44,10 +44,24 @@ export interface Contribution {
   /** Admin who reversed/voided the entry, and why. */
   voidedBy?: string;
   voidReason?: string;
+  /** Automatic payout to the organiser's saved destination. */
+  payoutStatus?: PayoutStatus;
+  /** Paystack transfer reference (same on every retry, prevents double pay). */
+  payoutReference?: string;
+  payoutTransferCode?: string;
+  payoutFailureReason?: string;
+  payoutAt?: string;
   createdAt: string;
 }
 
-export type PayoutMethod = 'mpesa' | 'bank';
+export type PayoutMethod = 'mpesa' | 'paybill' | 'till' | 'bank';
+
+export type PayoutStatus =
+  | 'awaiting_details'
+  | 'pending'
+  | 'processing'
+  | 'success'
+  | 'failed';
 
 export interface Event {
   id: string;
@@ -64,9 +78,17 @@ export interface Event {
   payoutMethod?: PayoutMethod;
   /** Normalised 254… number for M-Pesa payouts. */
   payoutMpesaPhone?: string;
+  /** M-Pesa Paybill number, plus the account number to quote (optional). */
+  payoutPaybillNumber?: string;
+  payoutPaybillAccount?: string;
+  /** M-Pesa Till (buy goods) number. */
+  payoutTillNumber?: string;
   payoutBankName?: string;
   payoutBankAccountName?: string;
   payoutBankAccountNumber?: string;
+  /** Cached Paystack transfer recipient for the current payout details. */
+  payoutRecipientCode?: string;
+  payoutRecipientKey?: string;
   createdAt: string;
 }
 

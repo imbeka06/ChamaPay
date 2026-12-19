@@ -168,9 +168,14 @@ export default function EventDetailsScreen() {
       if (summary.checked === 0) {
         Alert.alert('Nothing to check', 'There are no unsettled M-Pesa payments.');
       } else {
+        const payoutLine =
+          (summary.payoutsPaid ?? 0) + (summary.payoutsProcessing ?? 0) + (summary.payoutsFailed ?? 0) > 0
+            ? `\nPayouts: ${summary.payoutsPaid ?? 0} sent · ${summary.payoutsProcessing ?? 0} sending · ${summary.payoutsFailed ?? 0} failed.`
+            : '';
         Alert.alert(
           'Payment check complete',
           `${summary.checked} checked · ${summary.confirmed} confirmed · ${summary.failed} failed · ${summary.stillPending} still pending.` +
+            payoutLine +
             (summary.errors.length ? `\n\nIssues: ${summary.errors.join('; ')}` : ''),
         );
       }
@@ -299,6 +304,21 @@ export default function EventDetailsScreen() {
               {event.payoutMethod === 'mpesa' ? (
                 <Text style={styles.payoutValue}>
                   M-Pesa · {event.payoutMpesaPhone ?? '—'}
+                </Text>
+              ) : event.payoutMethod === 'paybill' ? (
+                <>
+                  <Text style={styles.payoutValue}>
+                    M-Pesa Paybill · {event.payoutPaybillNumber ?? '—'}
+                  </Text>
+                  {event.payoutPaybillAccount ? (
+                    <Text style={styles.payoutDetail}>
+                      Account {event.payoutPaybillAccount}
+                    </Text>
+                  ) : null}
+                </>
+              ) : event.payoutMethod === 'till' ? (
+                <Text style={styles.payoutValue}>
+                  M-Pesa Till · {event.payoutTillNumber ?? '—'}
                 </Text>
               ) : (
                 <>

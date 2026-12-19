@@ -186,6 +186,137 @@ export async function verifyTransaction(reference: string): Promise<Verification
   };
 }
 
+// --- Transfers (payouts to organisers) ---
+// Docs: https://paystack.com/docs/v2/ke/disbursements/transfers/recipients
+export interface TransferRecipientInput {
+  type: 'mobile_money' | 'mobile_money_business' | 'kepss';
+  name: string;
+  account_number: string;
+  bank_code: string;
+  currency: 'KES';
+  metadata?: Record<string, unknown>;
+}
+
+interface RecipientData {
+  recipient_code?: string;
+}
+
+export async function createTransferRecipient(
+  input: TransferRecipientInput,
+): Promise<{ recipientCode: string }> {
+  const data = await request<RecipientData>('/transferrecipient', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  if (!data.recipient_code) {
+    throw new PaystackError('Paystack did not return a transfer recipient code.');
+  }
+  return { recipientCode: data.recipient_code };
+}
+
+export interface TransferInput {
+  /** Whole KES. */
+  amountKes: number;
+  /** lowercase letters, digits, `-` and `_`; 16–50 characters. */
+  reference: string;
+  recipientCode: string;
+  reason: string;
+}
+
+export interface TransferResult {
+  reference: string;
+  transferCode?: string;
+  status: string;
+  failureReason?: string;
+}
+
+interface TransferData {
+  reference?: string;
+  transfer_code?: string;
+  status?: string;
+  failures?: unknown;
+  gateway_response?: string | null;
+}
+
+export async function initiateTransfer(input: TransferInput): Promise<TransferResult> {
+  const data = await request<TransferData>('/transfer', {
+    method: 'POST',
+    body: JSON.stringify({
+      source: 'balance',
+      amount: Math.round(input.amountKes * 100),
+      currency: 'KES',
+      reference: input.reference,
+      recipient: input.recipientCode,
+      reason: input.reason,
+    }),
+  });
+  return {
+    reference: data.reference ?? input.reference,
+    transferCode: data.transfer_code,
+    status: data.status ?? 'pending',
+    failureReason: data.gateway_response ?? undefined,
+  };
+}
+
+export async function verifyTransfer(reference: string): Promise<TransferResult> {
+  const data = await request<TransferData>(
+    `/transfer/verify/${encodeURIComponent(reference)}`,
+  );
+  return {
+    reference: data.reference ?? reference,
+    transferCode: data.transfer_code,
+    status: data.status ?? 'pending',
+    failureReason:
+      data.gateway_response ?? (typeof data.failures === 'string' ? data.failures : undefined),
+  };
+}
+
+interface BankData {
+  name?: string;
+  code?: string;
+}
+
+let kenyaBanksCache: { name: string; code: string }[] | null = null;
+
+/** Paystack's Kenya bank list, cached for the life of the process. */
+export async function listKenyaBanks(): Promise<{ name: string; code: string }[]> {
+  if (kenyaBanksCache) return kenyaBanksCache;
+  const data = await request<BankData[]>('/bank?currency=KES');
+  kenyaBanksCache = (data ?? [])
+    .filter((bank): bank is { name: string; code: string } =>
+      Boolean(bank?.name && bank?.code),
+    )
+    .map((bank) => ({ name: bank.name, code: bank.code }));
+  return kenyaBanksCache;
+}
+
+function normalizeBankName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\b(ltd|limited|plc|bank|kenya|group|the)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Map an organiser's typed bank name to Paystack's Kenya bank code. */
+export async function resolveKenyaBankCode(bankName: string): Promise<string> {
+  const banks = await listKenyaBanks();
+  const wanted = normalizeBankName(bankName);
+  if (!wanted) throw new PaystackError('Enter the bank name for payouts.');
+
+  const exact = banks.find((bank) => normalizeBankName(bank.name) === wanted);
+  if (exact) return exact.code;
+
+  const partial = banks.find((bank) => {
+    const name = normalizeBankName(bank.name);
+    return name.startsWith(wanted) || wanted.startsWith(name) || name.includes(wanted);
+  });
+  if (partial) return partial.code;
+
+  throw new PaystackError(`Bank "${bankName}" was not found in Paystack's Kenya bank list.`);
+}
+
 /**
  * Verify the Paystack webhook signature.
  * `x-paystack-signature` is an HMAC SHA512 of the raw request body keyed with

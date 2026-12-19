@@ -59,7 +59,7 @@ Passwords are at least 8 characters.
 | GET | `/events` | any | — | `Event[]` — organised by you + joined by you |
 | GET | `/events/:id` | organiser or member of it | — | `Event` |
 | POST | `/events/join` | any | `{ inviteCode }` | `{ event, alreadyJoined }` |
-| POST | `/events` | any | `{ title, description?, organizerName?, targetKes?, deadline?, payoutMethod?, payoutMpesaPhone?, payoutBankName?, payoutBankAccountName?, payoutBankAccountNumber? }` | `Event` (201) |
+| POST | `/events` | any | `{ title, description?, organizerName?, targetKes?, deadline?, payoutMethod?, payoutMpesaPhone?, payoutPaybillNumber?, payoutPaybillAccount?, payoutTillNumber?, payoutBankName?, payoutBankAccountName?, payoutBankAccountNumber? }` | `Event` (201) |
 | PATCH | `/events/:id` | organiser | any of the create fields, `null` clears, plus `isOpen` | `Event` |
 | DELETE | `/events/:id` | admin | — | `{ ok: true }` — removes its contributions and memberships |
 | GET | `/events/:id/contributions` | member of it / admin | — | `Contribution[]` (newest-first) |
@@ -96,11 +96,28 @@ sweep re-queries Paystack every 20 seconds for every unsettled M-Pesa
 contribution, so a paid charge becomes `success` even when the webhook is not
 registered.
 
-**Payout details.** The organiser can store an M-Pesa number or bank account on
-the event (`payoutMethod` and the matching `payout*` fields). Members see it on
-the event screen. Paystack STK push still settles into the Paystack merchant
-account that owns `PAYSTACK_SECRET_KEY`; paying out to the organiser's own
-number or account needs Paystack Transfers (Kenya) or subaccount splits.
+**Automatic payouts.** The organiser saves where money goes on the event:
+`payoutMethod` is `mpesa` (phone), `paybill` (number + optional account),
+`till` (number) or `bank` (bank name, account name, account number). Members
+see it on the event screen.
+
+Paystack STK push still settles into the Paystack merchant account that owns
+`PAYSTACK_SECRET_KEY`. When a contribution becomes `success`, the backend
+automatically sends the same amount from the Paystack balance to the saved
+destination with Paystack Transfers (Kenya): `mobile_money` (`MPESA`),
+`mobile_money_business` (`MPPAYBILL` / `MPTILL`) or `kepss` (bank code from
+Paystack's Kenya bank list). Progress is stored on the contribution as
+`payoutStatus` (`awaiting_details`, `pending`, `processing`, `success`,
+`failed`), with `payoutReference`, `payoutTransferCode` and
+`payoutFailureReason`. The 20 second sweep sends waiting payouts and checks
+processing ones; `transfer.*` webhooks are handled too. The organiser's
+"Check pending payments" action also retries failed payouts with the same
+transfer reference (never double-pays).
+
+Requirements on the Paystack dashboard: Transfers enabled for Kenya, enough
+balance (or manual payouts so funds stay in the balance), and transfer OTP
+approval turned off for automatic sending. The transfer fee is charged to
+the Paystack balance, so the organiser receives the full contribution.
 
 **Webhook safety**
 

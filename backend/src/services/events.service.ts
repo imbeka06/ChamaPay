@@ -9,6 +9,7 @@ import type {
   Membership,
   PaymentStatus,
   PayoutMethod,
+  PayoutStatus,
 } from '../types';
 
 // --- Events ---
@@ -101,6 +102,9 @@ export interface CreateEventInput {
   createdBy?: string;
   payoutMethod?: PayoutMethod | null;
   payoutMpesaPhone?: string | null;
+  payoutPaybillNumber?: string | null;
+  payoutPaybillAccount?: string | null;
+  payoutTillNumber?: string | null;
   payoutBankName?: string | null;
   payoutBankAccountName?: string | null;
   payoutBankAccountNumber?: string | null;
@@ -144,6 +148,9 @@ export interface UpdateEventInput {
   isOpen?: boolean;
   payoutMethod?: PayoutMethod | null;
   payoutMpesaPhone?: string | null;
+  payoutPaybillNumber?: string | null;
+  payoutPaybillAccount?: string | null;
+  payoutTillNumber?: string | null;
   payoutBankName?: string | null;
   payoutBankAccountName?: string | null;
   payoutBankAccountNumber?: string | null;
@@ -153,6 +160,18 @@ export interface UpdateEventInput {
 export function payoutFields(input: CreateEventInput): Partial<Event> {
   if (input.payoutMethod === 'mpesa' && input.payoutMpesaPhone) {
     return { payoutMethod: 'mpesa', payoutMpesaPhone: input.payoutMpesaPhone };
+  }
+  if (input.payoutMethod === 'paybill' && input.payoutPaybillNumber) {
+    return {
+      payoutMethod: 'paybill',
+      payoutPaybillNumber: input.payoutPaybillNumber,
+      ...(input.payoutPaybillAccount
+        ? { payoutPaybillAccount: input.payoutPaybillAccount }
+        : {}),
+    };
+  }
+  if (input.payoutMethod === 'till' && input.payoutTillNumber) {
+    return { payoutMethod: 'till', payoutTillNumber: input.payoutTillNumber };
   }
   if (
     input.payoutMethod === 'bank' &&
@@ -194,6 +213,15 @@ export function updateEvent(id: string, input: UpdateEventInput): Event | null {
     event.payoutMpesaPhone = input.payoutMethod === 'mpesa'
       ? (input.payoutMpesaPhone ?? undefined)
       : undefined;
+    event.payoutPaybillNumber = input.payoutMethod === 'paybill'
+      ? (input.payoutPaybillNumber ?? undefined)
+      : undefined;
+    event.payoutPaybillAccount = input.payoutMethod === 'paybill'
+      ? (input.payoutPaybillAccount ?? undefined)
+      : undefined;
+    event.payoutTillNumber = input.payoutMethod === 'till'
+      ? (input.payoutTillNumber ?? undefined)
+      : undefined;
     event.payoutBankName = input.payoutMethod === 'bank'
       ? (input.payoutBankName ?? undefined)
       : undefined;
@@ -203,8 +231,25 @@ export function updateEvent(id: string, input: UpdateEventInput): Event | null {
     event.payoutBankAccountNumber = input.payoutMethod === 'bank'
       ? (input.payoutBankAccountNumber ?? undefined)
       : undefined;
+    // New destination: the next payout creates a fresh Paystack recipient.
+    event.payoutRecipientCode = undefined;
+    event.payoutRecipientKey = undefined;
   }
 
+  persist();
+  return event;
+}
+
+/** Cache the Paystack recipient for the event's current payout details. */
+export function setEventPayoutRecipient(
+  id: string,
+  recipientCode: string,
+  recipientKey: string,
+): Event | null {
+  const event = getDb().events.find((e) => e.id === id);
+  if (!event) return null;
+  event.payoutRecipientCode = recipientCode;
+  event.payoutRecipientKey = recipientKey;
   persist();
   return event;
 }
@@ -331,6 +376,55 @@ export interface StatusUpdate {
   failureReason?: string;
   paidAt?: string;
   paymentReference?: string;
+}
+
+export interface PayoutUpdate {
+  payoutStatus: PayoutStatus;
+  payoutReference?: string;
+  payoutTransferCode?: string;
+  payoutFailureReason?: string;
+  payoutAt?: string;
+}
+
+/** Record the automatic payout outcome on a confirmed contribution. */
+export function setContributionPayout(
+  id: string,
+  update: PayoutUpdate,
+): Contribution | null {
+  const contribution = getDb().contributions.find((c) => c.id === id);
+  if (!contribution) return null;
+  contribution.payoutStatus = update.payoutStatus;
+  if (update.payoutReference !== undefined) {
+    contribution.payoutReference = update.payoutReference || undefined;
+  }
+  if (update.payoutTransferCode !== undefined) {
+    contribution.payoutTransferCode = update.payoutTransferCode || undefined;
+  }
+  if (update.payoutFailureReason !== undefined) {
+    contribution.payoutFailureReason = update.payoutFailureReason || undefined;
+  }
+  if (update.payoutAt !== undefined) {
+    contribution.payoutAt = update.payoutAt || undefined;
+  }
+  persist();
+  return contribution;
+}
+
+/** Confirmed M-Pesa contributions that still need to be paid out (or checked). */
+export function listContributionsForPayout(eventId?: string): Contribution[] {
+  return getDb().contributions.filter(
+    (c) =>
+      c.status === 'success' &&
+      !c.isManual &&
+      c.method === 'mpesa' &&
+      (eventId === undefined || c.eventId === eventId),
+  );
+}
+
+export function findContributionByPayoutReference(
+  payoutReference: string,
+): Contribution | null {
+  return getDb().contributions.find((c) => c.payoutReference === payoutReference) ?? null;
 }
 
 export function setContributionStatus(

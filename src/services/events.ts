@@ -87,11 +87,14 @@ export async function recordContribution(
   });
 }
 
-export type PayoutMethod = 'mpesa' | 'bank';
+export type PayoutMethod = 'mpesa' | 'paybill' | 'till' | 'bank';
 
 export interface PayoutInput {
   payoutMethod?: PayoutMethod | null;
   payoutMpesaPhone?: string | null;
+  payoutPaybillNumber?: string | null;
+  payoutPaybillAccount?: string | null;
+  payoutTillNumber?: string | null;
   payoutBankName?: string | null;
   payoutBankAccountName?: string | null;
   payoutBankAccountNumber?: string | null;

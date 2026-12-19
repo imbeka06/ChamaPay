@@ -12,6 +12,7 @@ import {
   PaystackNotConfiguredError,
   verifyTransaction,
 } from './paystack/paystack';
+import { reconcilePayouts, triggerPayout } from './payouts.service';
 import type { Contribution } from '../types';
 
 export class PaymentsNotConfiguredError extends Error {
@@ -92,6 +93,7 @@ export async function initiatePayment(contribution: Contribution): Promise<Initi
           failureReason: '',
           paymentReference: reference,
         });
+        triggerPayout(getContribution(contribution.id));
         throw new PaymentError('This contribution is already paid.', 409);
       }
       if (existing.status === 'pending') {
@@ -200,6 +202,7 @@ export function handleWebhookEvent(
       failureReason: '',
       paymentReference: reference,
     });
+    triggerPayout(getContribution(contribution.id));
     return { contributionId: contribution.id, status: 'success', receipt: receipt ?? undefined };
   }
 
@@ -262,6 +265,7 @@ export async function verifyPayment(contribution: Contribution): Promise<VerifyR
         paymentReference: reference,
       });
       const updated = getContribution(contribution.id) ?? contribution;
+      triggerPayout(updated);
       return {
         status: 'success',
         receipt: updated.mpesaReceipt,
@@ -316,6 +320,10 @@ export interface ReconcileSummary {
   failed: number;
   stillPending: number;
   errors: string[];
+  /** Automatic payouts to organisers after confirmation. */
+  payoutsPaid?: number;
+  payoutsProcessing?: number;
+  payoutsFailed?: number;
 }
 
 async function sweep(contributions: Contribution[]): Promise<ReconcileSummary> {
@@ -344,10 +352,16 @@ async function sweep(contributions: Contribution[]): Promise<ReconcileSummary> {
   return summary;
 }
 
-/** Organiser sweep: re-query Paystack for every unsettled M-Pesa contribution on an event. */
+/** Organiser sweep: re-query Paystack for every unsettled M-Pesa contribution on an event, then retry or check its payouts. */
 export async function reconcileEvent(eventId: string): Promise<ReconcileSummary> {
   if (!isPaystackConfigured()) throw new PaymentsNotConfiguredError();
-  return sweep(listPaymentsToReconcile(eventId));
+  const summary = await sweep(listPaymentsToReconcile(eventId));
+  const payouts = await reconcilePayouts({ eventId, retryFailed: true });
+  summary.payoutsPaid = payouts.paid;
+  summary.payoutsProcessing = payouts.processing;
+  summary.payoutsFailed = payouts.failed;
+  summary.errors.push(...payouts.errors);
+  return summary;
 }
 
 /**

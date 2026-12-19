@@ -58,6 +58,10 @@ function validateEventFields(body: Record<string, unknown>): string | null {
   return null;
 }
 
+function digitsOnly(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\D/g, '') : '';
+}
+
 /** Parse the organiser's payout destination; paid money is collected there. */
 function parsePayout(
   body: Record<string, unknown>,
@@ -68,14 +72,22 @@ function parsePayout(
       patch: {
         payoutMethod: null,
         payoutMpesaPhone: null,
+        payoutPaybillNumber: null,
+        payoutPaybillAccount: null,
+        payoutTillNumber: null,
         payoutBankName: null,
         payoutBankAccountName: null,
         payoutBankAccountNumber: null,
       },
     };
   }
-  if (body.payoutMethod !== 'mpesa' && body.payoutMethod !== 'bank') {
-    return { error: 'payoutMethod must be mpesa or bank.' };
+  if (
+    body.payoutMethod !== 'mpesa' &&
+    body.payoutMethod !== 'paybill' &&
+    body.payoutMethod !== 'till' &&
+    body.payoutMethod !== 'bank'
+  ) {
+    return { error: 'payoutMethod must be mpesa, paybill, till or bank.' };
   }
   if (body.payoutMethod === 'mpesa') {
     const phone = normalizeKenyanPhone(
@@ -83,6 +95,31 @@ function parsePayout(
     );
     if (!phone) return { error: 'Enter a valid M-Pesa number for payouts.' };
     return { patch: { payoutMethod: 'mpesa', payoutMpesaPhone: phone } };
+  }
+  if (body.payoutMethod === 'paybill') {
+    const paybill = digitsOnly(body.payoutPaybillNumber);
+    if (paybill.length < 4 || paybill.length > 12) {
+      return { error: 'Enter a valid M-Pesa Paybill number.' };
+    }
+    const account =
+      typeof body.payoutPaybillAccount === 'string'
+        ? body.payoutPaybillAccount.trim()
+        : '';
+    if (account.length > 40) return { error: 'Paybill account number is too long.' };
+    return {
+      patch: {
+        payoutMethod: 'paybill',
+        payoutPaybillNumber: paybill,
+        ...(account ? { payoutPaybillAccount: account } : {}),
+      },
+    };
+  }
+  if (body.payoutMethod === 'till') {
+    const till = digitsOnly(body.payoutTillNumber);
+    if (till.length < 4 || till.length > 12) {
+      return { error: 'Enter a valid M-Pesa Till number.' };
+    }
+    return { patch: { payoutMethod: 'till', payoutTillNumber: till } };
   }
   const bankName =
     typeof body.payoutBankName === 'string' ? body.payoutBankName.trim() : '';
@@ -169,6 +206,9 @@ router.post('/', (req: AuthedRequest, res) => {
     createdBy: req.userId,
     payoutMethod: payout.patch.payoutMethod,
     payoutMpesaPhone: payout.patch.payoutMpesaPhone,
+    payoutPaybillNumber: payout.patch.payoutPaybillNumber,
+    payoutPaybillAccount: payout.patch.payoutPaybillAccount,
+    payoutTillNumber: payout.patch.payoutTillNumber,
     payoutBankName: payout.patch.payoutBankName,
     payoutBankAccountName: payout.patch.payoutBankAccountName,
     payoutBankAccountNumber: payout.patch.payoutBankAccountNumber,

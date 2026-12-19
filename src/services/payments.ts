@@ -35,6 +35,9 @@ export interface ReconcileSummary {
   failed: number;
   stillPending: number;
   errors: string[];
+  payoutsPaid?: number;
+  payoutsProcessing?: number;
+  payoutsFailed?: number;
 }
 
 export async function getPaymentConfig(): Promise<PaymentConfig> {
